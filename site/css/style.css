@@ -1,0 +1,21 @@
+:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e8eaf0;--sub:#9aa3b2;--accent:#ff5a3c;--ok:#2fbf71}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Pretendard","Noto Sans KR",sans-serif;line-height:1.6}
+a{color:inherit;text-decoration:none}.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+header{border-bottom:1px solid var(--line)}header .wrap{display:flex;justify-content:space-between;align-items:center;height:60px}
+.logo{font-weight:800;font-size:18px}.logo b{color:var(--accent)}nav a{color:var(--sub);margin-left:20px;font-size:14px}nav a:hover{color:var(--text)}
+.hero{padding:72px 0 40px}.hero h1{font-size:40px;margin:0 0 12px;line-height:1.25}.hero p{color:var(--sub);font-size:18px;margin:0}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0}.chip{border:1px solid var(--line);background:none;color:var(--sub);padding:6px 14px;border-radius:99px;cursor:pointer;font-size:14px}
+.chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px;padding-bottom:60px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:10px;transition:.15s}
+.card:hover{border-color:var(--accent);transform:translateY(-2px)}.card h3{margin:0;font-size:20px}.card p{margin:0;color:var(--sub);font-size:14px;flex:1}
+.meta{display:flex;gap:6px;flex-wrap:wrap}.tag{font-size:12px;padding:2px 8px;border-radius:6px;background:#222733;color:var(--sub)}
+.badge{font-size:12px;padding:2px 8px;border-radius:6px;font-weight:700}.b-available{background:#12301f;color:var(--ok)}.b-inquiry{background:#3a2316;color:var(--accent)}.b-soon{background:#222733;color:var(--sub)}
+.price{font-weight:700}
+.btn{display:inline-block;padding:12px 20px;border-radius:10px;background:var(--accent);color:#fff;font-weight:700;border:0;cursor:pointer;font-size:15px}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--text)}.btn[disabled]{opacity:.5;cursor:not-allowed}
+.detail{padding:48px 0 80px}.detail h1{font-size:34px;margin:8px 0}.detail ul{padding-left:20px;color:var(--sub)}.detail .actions{display:flex;gap:10px;margin:24px 0;flex-wrap:wrap}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-top:24px}
+form{display:grid;gap:10px}input,textarea{background:var(--bg);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:8px;font:inherit}
+.note{color:var(--sub);font-size:13px}footer{border-top:1px solid var(--line);padding:28px 0;color:var(--sub);font-size:13px}
+@media(max-width:600px){.hero h1{font-size:28px}}
