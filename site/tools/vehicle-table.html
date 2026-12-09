@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>차량표 편집기</title>
+<style>
+:root{--bg:#0f1115;--card:#171a21;--line:#262b36;--text:#e8eaf0;--sub:#9aa3b2;--accent:#ff5a3c;--ok:#2fbf71;--hl:#4a3b10}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,"Pretendard","Noto Sans KR",sans-serif;line-height:1.5}
+.wrap{max-width:1100px;margin:0 auto;padding:20px}h1{font-size:22px;margin:0 0 4px}.sub{color:var(--sub);font-size:13px;margin:0 0 16px}
+.bar{display:grid;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+.row{display:flex;gap:8px;flex-wrap:wrap}input{flex:1;min-width:200px;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:10px 12px;border-radius:8px;font:inherit}
+button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;font:inherit;font-weight:700}
+button.g{background:none;border:1px solid var(--line);color:var(--text);font-weight:400}button:disabled{opacity:.4;cursor:default}
+.prev{background:#12201a;border:1px solid #1f4d36;border-radius:8px;padding:10px 12px;font-size:14px}.prev.err{background:#2a1616;border-color:#5a2a2a}.prev ul{margin:4px 0 8px;padding-left:18px}
+h2{font-size:16px;margin:22px 0 6px}h3{font-size:13px;color:var(--sub);margin:10px 0 4px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{color:var(--sub);font-weight:600;font-size:12px}
+tr.hit td{background:var(--hl)}.chip{display:inline-block;background:#222733;border-radius:6px;padding:1px 8px;margin:1px 3px 1px 0;font-size:13px}.chip small{color:var(--sub)}.chip.hit{background:#6b5410}
+.warn{color:#ffb020;font-size:12px}.hint{color:var(--sub);font-size:12px}code{background:#222733;padding:1px 6px;border-radius:5px}
+@media print{body{background:#fff;color:#000}.bar,.hint{display:none}table{background:#fff}th,td{color:#000;border-color:#999}}
+</style></head><body><div class="wrap">
+<h1>🚌 차량표 편집기</h1>
+<p class="sub">브라우저에만 저장됩니다(서버·비용 없음). 통합검색과 문장 요청으로 차량표를 바로 고칠 수 있어요.</p>
+<div class="bar">
+  <div class="row"><input id="q" placeholder="🔍 통합검색: 학생 이름 · 정류장 · 차량(1호차) · 시간(15:30) · 요일"></div>
+  <div class="row"><input id="req" placeholder='✏️ 요청: 예) "김민수 2호차로 옮겨줘" / "박서준 화요일 하원 빼줘" / "이지아 1호차 행복아파트 등원 추가"'>
+    <button id="go">해석</button></div>
+  <div id="prev"></div>
+  <div class="row"><button class="g" id="undo">↩ 되돌리기</button><button class="g" id="csv">CSV 저장</button><button class="g" id="jsonx">JSON 내보내기</button>
+    <button class="g" id="jsoni">JSON 불러오기</button><button class="g" id="print">인쇄</button><button class="g" id="reset">샘플로 초기화</button></div>
+  <div class="hint">요청 예: <code>○○ 2호차로 이동</code> <code>○○ 정류장 ◇◇으로 변경</code> <code>○○ 목요일 빼줘</code> <code>○○ 하원 3호차 ◇◇ 추가</code> <code>◇◇ 정류장 3:40으로 시간 변경</code></div>
+</div>
+<div id="out"></div>
+<input type="file" id="file" accept=".json" hidden>
+</div>
+<script>
+const KEY='vehicle-table-v1', DAYS='월화수목금토', ALL='월화수목금';
+const sample=()=>({vehicles:[{name:'1호차',capacity:12},{name:'2호차',capacity:12}],rows:[
+ r('1호차','등원','15:00','행복아파트',[['김민수',ALL],['이지아','월수금']]),
+ r('1호차','등원','15:10','푸른마을',[['박서준',ALL]]),
+ r('1호차','하원','17:30','푸른마을',[['박서준',ALL]]),
+ r('1호차','하원','17:40','행복아파트',[['김민수',ALL],['이지아','월수금']]),
+ r('2호차','등원','15:05','해오름빌라',[['최하늘',ALL],['정우진','화목']]),
+ r('2호차','하원','17:35','해오름빌라',[['최하늘',ALL],['정우진','화목']])]});
+function r(v,run,t,s,ri){return{vehicle:v,run,time:t,stop:s,riders:ri.map(([n,d])=>({n,d}))}}
+let S=load(),undo=[],pending=null;
+function load(){try{return JSON.parse(localStorage.getItem(KEY))||sample()}catch{return sample()}}
+function save(){localStorage.setItem(KEY,JSON.stringify(S))}
+const $=id=>document.getElementById(id),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dsort=d=>[...new Set(d)].sort((a,b)=>DAYS.indexOf(a)-DAYS.indexOf(b)).join('');
+const dlabel=d=>d===ALL?'':`<small>(${d})</small>`;
+const names=()=>[...new Set(S.rows.flatMap(x=>x.riders.map(y=>y.n)))];
+const stopsAll=()=>[...new Set(S.rows.map(x=>x.stop))];
+
+/* ---------- 렌더 + 검색 ---------- */
+function render(){
+  const q=$('q').value.trim().toLowerCase(),out=[];
+  const vs=[...new Set([...S.vehicles.map(v=>v.name),...S.rows.map(x=>x.vehicle)])].sort((a,b)=>parseInt(a)-parseInt(b));
+  let hits=0;
+  for(const v of vs){
+    const cap=(S.vehicles.find(x=>x.name===v)||{}).capacity||15;let html='';
+    for(const run of ['등원','하원']){
+      const rows=S.rows.filter(x=>x.vehicle===v&&x.run===run).sort((a,b)=>a.time.localeCompare(b.time));if(!rows.length)continue;
+      const cnt=new Set(rows.flatMap(x=>x.riders.map(y=>y.n))).size;
+      html+=`<h3>${run} · ${cnt}명 ${cnt>cap?`<span class="warn">⚠ 정원 ${cap}명 초과</span>`:''}</h3><table><tr><th width="80">시간</th><th width="160">정류장</th><th>${run==='등원'?'탑승':'하차'} 학생</th><th width="50">인원</th></tr>`;
+      for(const x of rows){
+        const meta=`${x.vehicle} ${x.run} ${x.time} ${x.stop}`.toLowerCase();
+        const rowHit=q&&(meta.includes(q)||x.riders.some(y=>y.n.toLowerCase().includes(q)||y.d.includes(q)));
+        if(rowHit)hits++;
+        html+=`<tr class="${rowHit?'hit':''}"><td>${x.time}</td><td>${esc(x.stop)}</td><td>${x.riders.map(y=>`<span class="chip ${q&&y.n.toLowerCase().includes(q)?'hit':''}">${esc(y.n)} ${dlabel(y.d)}</span>`).join('')||'<span class="hint">-</span>'}</td><td>${x.riders.length}</td></tr>`;
+      }
+      html+='</table>';
+    }
+    out.push(`<h2>${esc(v)} <span class="hint">정원 ${cap}</span></h2>${html}`);
+  }
+  $('out').innerHTML=(q?`<p class="hint">검색 결과: ${hits}개 행</p>`:'')+out.join('');
+}
+
+/* ---------- 요청 해석 ---------- */
+function ensureRow(st,v,run,stop,time,log){
+  let x=st.rows.find(r=>r.vehicle===v&&r.run===run&&r.stop===stop);
+  if(!x){x={vehicle:v,run,time:time||'00:00',stop,riders:[]};st.rows.push(x);log.push(`새 행 만들기: ${v} ${run} ${x.time} ${stop}`);
+    if(!st.vehicles.find(a=>a.name===v))st.vehicles.push({name:v,capacity:15})}
+  return x;
+}
+function parse(text){
+  let t=text.replace(/\s+/g,' ').trim();if(!t)return{error:'요청을 입력하세요.'};
+  const known=names(),stops=stopsAll();
+  const stu=known.filter(n=>t.includes(n)).sort((a,b)=>b.length-a.length)[0];
+  const stop=stops.filter(s=>t.includes(s)).sort((a,b)=>b.length-a.length)[0];
+  let rest=t;[stu,stop].forEach(w=>{if(w)rest=rest.split(w).join(' ')});
+  const veh=(rest.match(/(\d+)\s*호차/)||[])[1],vehicle=veh?veh+'호차':null;
+  let tm=rest.match(/(오전|오후)?\s*(\d{1,2})\s*(?:시\s*(반|\d{1,2})?\s*분?|:(\d{2}))/),time=null;
+  if(tm){let h=+tm[2],m=tm[4]?+tm[4]:tm[3]==='반'?30:tm[3]?+tm[3]:0;if(tm[1]==='오후'&&h<12||!tm[1]&&h<=8)h+=12;time=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0')}
+  const run=/등원/.test(rest)?'등원':/하원/.test(rest)?'하원':null;
+  let dtxt=(rest.replace(/\d+\s*호차/g,' ')).match(/[월화수목금토]요일|(?<![가-힣])[월화수목금토]{1,6}(?![가-힣])/g)||[];
+  const days=dsort(dtxt.join('').replace(/요일/g,''));
+  const isRemove=/빼|제외|삭제|취소|안\s?타|안\s?탐|결석|쉬|중단|그만/.test(rest);
+  const isAdd=/추가|등록|태워|신규|새로/.test(rest);
+  const log=[];let fn;
+  const match=(st,name,anyVeh)=>st.rows.filter(x=>(anyVeh||!vehicle||x.vehicle===vehicle)&&(!run||x.run===run)).flatMap(x=>x.riders.filter(y=>y.n===name).map(y=>({x,y})));
+  if(isAdd){
+    let name=stu;if(!name){const w=(rest.replace(/\d+\s*호차|등원|하원|추가|등록|태워|신규|새로|줘|주세요|해/g,' ').match(/[가-힣]{2,4}/g)||[]);name=w[0]}
+    if(!name)return{error:'추가할 학생 이름을 찾지 못했어요.'};if(!vehicle||!stop)return{error:'추가하려면 차량(예: 1호차)과 정류장 이름이 필요해요.'};
+    fn=(st,lg)=>{const r=run||'등원';const x=ensureRow(st,vehicle,r,stop,time,lg);const o=x.riders.find(y=>y.n===name);
+      if(o)o.d=dsort(o.d+(days||ALL));else x.riders.push({n:name,d:days||ALL});lg.push(`${name}: ${vehicle} ${r} ${x.stop} ${x.time}에 추가 (${days||'월~금'})`)};
+  }else if(stu&&isRemove){
+    fn=(st,lg)=>{const m=match(st,stu);if(!m.length)lg.push(`${stu}: 해당 조건의 배정이 없어요`);
+      m.forEach(({x,y})=>{if(days){const nd=[...y.d].filter(c=>!days.includes(c)).join('');lg.push(`${stu}: ${x.vehicle} ${x.run} ${x.stop}에서 ${days} 제외`);if(nd)y.d=nd;else x.riders=x.riders.filter(z=>z!==y)}
+        else{x.riders=x.riders.filter(z=>z!==y);lg.push(`${stu}: ${x.vehicle} ${x.run} ${x.stop}에서 삭제`)}});st.rows=st.rows.filter(x=>x.riders.length)};
+  }else if(stu&&vehicle){
+    fn=(st,lg)=>{const m=match(st,stu,true).filter(({x})=>x.vehicle!==vehicle);if(!m.length)lg.push(`${stu}: 이미 ${vehicle}이거나 배정이 없어요`);
+      m.forEach(({x,y})=>{x.riders=x.riders.filter(z=>z!==y);const to=ensureRow(st,vehicle,x.run,stop||x.stop,x.time,lg);
+        const o=to.riders.find(z=>z.n===stu);if(o)o.d=dsort(o.d+y.d);else to.riders.push(y);lg.push(`${stu}: ${x.vehicle} → ${vehicle} (${x.run} ${to.stop} ${to.time})`)});st.rows=st.rows.filter(x=>x.riders.length)};
+  }else if(stu&&stop){
+    fn=(st,lg)=>{const m=match(st,stu,true).filter(({x})=>x.stop!==stop);if(!m.length)lg.push(`${stu}: 변경할 배정이 없어요`);
+      m.forEach(({x,y})=>{x.riders=x.riders.filter(z=>z!==y);const to=ensureRow(st,x.vehicle,x.run,stop,time||x.time,lg);
+        const o=to.riders.find(z=>z.n===stu);if(o)o.d=dsort(o.d+y.d);else to.riders.push(y);lg.push(`${stu}: ${x.stop} → ${stop} (${x.vehicle} ${x.run})`)});st.rows=st.rows.filter(x=>x.riders.length)};
+  }else if(!stu&&stop&&time){
+    const mm=S.rows.filter(x=>x.stop===stop&&(!vehicle||x.vehicle===vehicle)&&(!run||x.run===run));
+    if(new Set(mm.map(x=>x.run)).size>1)return{error:`${stop}은(는) 등원·하원 모두 있어요. "${stop} 등원 ${time}으로 시간 변경"처럼 등원/하원을 함께 적어 주세요.`};
+    fn=(st,lg)=>{const m=st.rows.filter(x=>x.stop===stop&&(!vehicle||x.vehicle===vehicle)&&(!run||x.run===run));if(!m.length)lg.push('해당 정류장 행이 없어요');
+      m.forEach(x=>{lg.push(`${x.vehicle} ${x.run} ${stop}: ${x.time} → ${time}`);x.time=time})};
+  }else return{error:'요청을 이해하지 못했어요. 학생 이름·차량(2호차)·정류장 이름이 표에 있는 것과 같은지 확인해 주세요. (아래 예시 참고)'};
+  const sim=JSON.parse(JSON.stringify(S));fn(sim,log);
+  return{fn,log};
+}
+
+/* ---------- 이벤트 ---------- */
+$('q').oninput=render;
+$('go').onclick=$('req').onkeydown=e=>{if(e.type==='keydown'&&e.key!=='Enter')return;
+  const p=parse($('req').value);pending=p.error?null:p;
+  $('prev').innerHTML=p.error?`<div class="prev err">${esc(p.error)}</div>`:`<div class="prev"><b>이렇게 바뀝니다</b><ul>${p.log.map(l=>`<li>${esc(l)}</li>`).join('')}</ul><button id="ok">적용</button> <button class="g" id="no">취소</button></div>`;
+  if(pending){$('ok').onclick=apply;$('no').onclick=()=>{pending=null;$('prev').innerHTML=''}}};
+function apply(){undo.push(JSON.stringify(S));pending.fn(S,[]);save();render();pending=null;$('prev').innerHTML='<div class="prev">✅ 적용했어요.</div>';$('req').value=''}
+$('undo').onclick=()=>{if(!undo.length)return alert('되돌릴 내용이 없어요.');S=JSON.parse(undo.pop());save();render()};
+$('reset').onclick=()=>{if(confirm('샘플 데이터로 초기화할까요? 현재 내용은 사라집니다.')){undo.push(JSON.stringify(S));S=sample();save();render()}};
+const dl=(name,data,type)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click()};
+$('jsonx').onclick=()=>dl('차량표.json',JSON.stringify(S,null,1),'application/json');
+$('csv').onclick=()=>{const L=['차량,운행,시간,정류장,학생,요일'];S.rows.slice().sort((a,b)=>a.vehicle.localeCompare(b.vehicle,'ko',{numeric:true})||a.run.localeCompare(b.run)||a.time.localeCompare(b.time))
+  .forEach(x=>x.riders.forEach(y=>L.push([x.vehicle,x.run,x.time,x.stop,y.n,y.d].join(','))));dl('차량표.csv','﻿'+L.join('\n'),'text/csv')};
+$('jsoni').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());if(!d.rows||!d.vehicles)throw 0;undo.push(JSON.stringify(S));S=d;save();render()}catch{alert('올바른 차량표 JSON 파일이 아니에요.')}};
+$('print').onclick=()=>print();
+render();
+</script></body></html>

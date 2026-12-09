@@ -11,8 +11,17 @@
       "name": "강철노트",
       "summary": "회의록·업무 노트·할 일·선수 관리를 한곳에서 정리하는 PC 프로그램",
       "description": "녹음 → 텍스트 변환 → AI 요약·분석 후 Slack/Teams/카카오톡으로 결과를 전송합니다. 선수별 월간 성장기록부와 PDF 저장도 지원합니다.",
-      "features": ["회의 녹음 · AI 요약", "업무 노트 · 거래처 · 프로젝트", "할 일 자동 등록", "선수 관리 · 성장기록부 PDF", "여러 PC 실시간 동기화"],
-      "platforms": ["Windows", "Mac"],
+      "features": [
+        "회의 녹음 · AI 요약",
+        "업무 노트 · 거래처 · 프로젝트",
+        "할 일 자동 등록",
+        "선수 관리 · 성장기록부 PDF",
+        "여러 PC 실시간 동기화"
+      ],
+      "platforms": [
+        "Windows",
+        "Mac"
+      ],
       "status": "available",
       "price": 0,
       "priceNote": "무료",
@@ -21,12 +30,42 @@
       "category": "업무"
     },
     {
+      "id": "vehicle-table",
+      "name": "차량표 편집기",
+      "summary": "차량표 틀 + 통합검색 + 문장 요청으로 자동 수정",
+      "description": "차량·운행·정류장·학생 배정을 표로 관리하고, '김민수 2호차로 옮겨줘' 같은 요청을 입력하면 해석해서 미리보기 후 자동 수정합니다. 서버 없이 브라우저에 저장됩니다.",
+      "features": [
+        "차량별 등원·하원 표",
+        "학생·정류장·시간 통합검색",
+        "문장 요청 자동 수정(미리보기·되돌리기)",
+        "CSV·JSON 저장, 인쇄"
+      ],
+      "platforms": [
+        "Web"
+      ],
+      "status": "available",
+      "price": 0,
+      "priceNote": "무료",
+      "downloadUrl": "",
+      "openUrl": "tools/vehicle-table.html",
+      "version": "",
+      "category": "도장"
+    },
+    {
       "id": "dojang-manager",
       "name": "도장 관리 · 수납",
       "summary": "수강생, 셔틀, 출결, 수납(카드·가상계좌)을 다루는 도장 운영 프로그램",
       "description": "학부모 앱과 연동되어 온라인 결제, 현금영수증, 결제 알림까지 처리합니다.",
-      "features": ["수강생 · 출결 관리", "셔틀 실시간 위치", "온라인 결제 · 현금영수증", "학부모 알림"],
-      "platforms": ["Web", "Android"],
+      "features": [
+        "수강생 · 출결 관리",
+        "셔틀 실시간 위치",
+        "온라인 결제 · 현금영수증",
+        "학부모 알림"
+      ],
+      "platforms": [
+        "Web",
+        "Android"
+      ],
       "status": "inquiry",
       "price": null,
       "priceNote": "도입 문의",

@@ -39,7 +39,9 @@ async function detail() {
   document.title = `${p.name} - ${data.site.name}`;
   const [label, cls] = STATUS[p.status] || STATUS.soon;
   const mail = data.site.contactEmail;
-  const action = p.status === 'available' && p.downloadUrl
+  const action = p.openUrl
+    ? `<a class="btn" href="${esc(p.openUrl)}">바로 사용하기</a>`
+    : p.status === 'available' && p.downloadUrl
     ? `<a class="btn" href="${esc(p.downloadUrl)}" target="_blank" rel="noopener">다운로드${p.version ? ' v' + esc(p.version) : ''}</a>`
     : p.status === 'inquiry' ? `<a class="btn" href="#inquiry">구매 문의하기</a>` : `<button class="btn" disabled>준비 중</button>`;
   root.innerHTML = `<span class="badge ${cls}">${label}</span><h1>${esc(p.name)}</h1>
