@@ -92,7 +92,6 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
 
   return (
     <div className="page todos">
-      <Composer member={member} onAdded={load} />
 
       <div className="pills">
         {([['all', '전체'], ['shared', '🏫 도장 공통'], ['mine', `🙋 내 할 일 (${member.role === 'admin' ? '관장' : '사범'})`]] as const).map(([k, l]) => (
@@ -101,8 +100,9 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
       </div>
 
       <div className="todo-cols">
+        <div className="todo-left">
         <section className="card todo-card">
-          <h3>✅ 할 일 <span className="muted small">{open.length}개 · ★ 중요가 맨 위, 나머지는 오래된 순</span></h3>
+          <h3>✅ 할 일 <span className="muted small">{open.length}개</span> <span className="muted tiny todo-hint">☆ 누르면 맨 위로</span></h3>
           {open.length === 0 && <p className="muted small">남은 할 일이 없어요 🎉</p>}
           <ul className="todo-list">
             {open.map((t) => (
@@ -145,6 +145,9 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
             </>
           )}
         </section>
+
+        <Composer member={member} onAdded={load} />
+        </div>
 
         <section className="card todo-card">
           <h3>📝 메모 <span className="muted small">{memos.length}개</span></h3>
@@ -231,7 +234,7 @@ function Composer({ member, onAdded }: { member: Member; onAdded(): Promise<void
     <section className="card composer">
       <div className="seg">
         <button className={scope === 'shared' ? 'on' : ''} onClick={() => setScope('shared')}>🏫 도장 공통</button>
-        <button className={scope === 'mine' ? 'on' : ''} onClick={() => setScope('mine')}>🙋 나만 보기 ({member.role === 'admin' ? '관장' : '사범'} 개인)</button>
+        <button className={scope === 'mine' ? 'on' : ''} onClick={() => setScope('mine')}>🙋 나만 보기</button>
       </div>
       <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)}
         placeholder={'할 일이나 메모를 적으세요.\n· 할 일로 등록: 한 줄에 하나씩 (여러 줄이면 여러 개)\n· AI로 정리: 회의 내용·통화 메모처럼 길게 적어도 요약 + 할 일로 나눠 줘요'} />

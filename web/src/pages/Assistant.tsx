@@ -171,3 +171,22 @@ export default function AssistantBox(): JSX.Element {
     </section>
   )
 }
+
+/** 오른쪽 아래 🤖 버튼 → AI 비서 패널 (화면 위를 차지하지 않게) */
+export function AssistantFab(): JSX.Element {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button className="as-fab" onClick={() => setOpen(true)} title="AI 비서: 적으면 정리해서 처리해요">🤖<span>AI 비서</span></button>
+      {open && (
+        <div className="sheet-bg" onClick={() => setOpen(false)}>
+          <div className="sheet as-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="sheet-head"><h2>🤖 AI 비서</h2><button className="ghost" onClick={() => setOpen(false)}>✕</button></div>
+            <p className="muted small">입금·출결·청구처럼 할 일을 말하듯 적으면 정리해서 처리해요. 반영하기 전에 확인할 수 있어요.</p>
+            <AssistantBox />
+          </div>
+        </div>
+      )}
+    </>
+  )
+}

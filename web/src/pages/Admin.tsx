@@ -7,7 +7,7 @@ import {
 import { dayLabel, useI18n } from '../i18n'
 import KioskScreen from './Kiosk'
 import BillingTab, { StudentBillingSection, useBaseFee } from './AdminBilling'
-import AssistantBox from './Assistant'
+import { AssistantFab } from './Assistant'
 import { StudentForm, studentLine, type StudentFull } from './StudentForm'
 import ShuttleTab, { ShuttleAreasPage } from './Shuttle'
 import { DailyBook, MonthlyBook } from './AttendanceBook'
@@ -76,7 +76,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       </header>
 
       <InstallBanner />
-      {tab !== 'more' && tab !== 'todo' && !(tab === 'shuttle' && shv === 'areas') && !(tab === 'students' && stv === 'growth') && <AssistantBox />}
+      <AssistantFab />
       {tab === 'today' && (
         <div className="att-subtabs">
           {([['today', '오늘'], ['daily', '일별'], ['monthly', '월별']] as const).map(([id, label]) => (

@@ -84,6 +84,8 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
     setRecs(((data as Rec[]) ?? []).map((r) => ({ ...r, data: normalize(r.data) })))
   }, [sel])
   useEffect(() => { loadDone() }, [loadDone])
+  // 처음 열었을 때 고른 학생이 없으면 목록 첫 학생을 바로 보여 줌
+  useEffect(() => { if (!sel && list[0]) setSel(list[0].id) }, [sel, list[0]?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loadRecs() }, [loadRecs])
 
   if (member.role !== 'admin') return <p className="notice">입시·성장 기록부는 관리자만 볼 수 있어요.</p>
@@ -116,7 +118,7 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
         </aside>
 
         <section className="gb-main">
-          {!student ? <p className="muted center">왼쪽에서 학생을 고르세요.</p> : recs === null ? <p className="muted center">불러오는 중…</p> : (
+          {!student ? <p className="muted center">학생을 고르세요.</p> : recs === null ? <p className="muted center">불러오는 중…</p> : (
             <>
               <RecordForm key={`${student.id}-${month}`} student={student} member={member} month={month} setMonth={setMonth} recs={recs}
                 onSaved={async () => { await loadRecs(); await loadDone() }} />

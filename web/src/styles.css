@@ -921,3 +921,26 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 .ai-preview .todo-list li { align-items: center; }
 .ai-preview .todo-list li input.grow { flex: 1; min-width: 0; width: auto; }
 .ai-preview .todo-list li input[type=date] { flex: none; width: 150px; }
+.todo-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+/* ---------- 사용 편의 다듬기 ---------- */
+/* 버튼 속 숫자는 글자와 띄어서 흐리게 (예: 도장 공통 3) */
+.pill .pill-count { margin-left: 5px; font-size: .82em; opacity: .55; font-weight: 600; }
+.pill.on .pill-count { opacity: .8; }
+/* AI 비서: 오른쪽 아래 떠 있는 버튼 */
+.as-fab { position: fixed; right: 14px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: center; gap: 6px;
+  border: 0; border-radius: 999px; padding: 10px 14px; font-size: 20px; background: linear-gradient(135deg, #4f46e5, #2563eb); color: #fff; box-shadow: 0 6px 18px rgba(37, 99, 235, .35); }
+.as-fab span { font-size: 13px; font-weight: 700; }
+.as-sheet .assistant { border: 0; background: none; padding: 0; box-shadow: none; }
+@media (min-width: 900px) { .as-fab { bottom: 24px; right: 24px; } }
+@media print { .as-fab { display: none !important; } }
+/* 날짜 글자를 누르면 달력 */
+.date-label { position: relative; display: inline-flex !important; flex-direction: row !important; align-items: center; cursor: pointer; }
+.date-label input[type=date] { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.todo-hint { margin-left: 6px; }
+/* 차량표 운행 상세는 넓은 화면에서 넓게 */
+@media (min-width: 900px) { .admin .card.run-detail { max-width: 1100px; } }
+@media (max-width: 899px) { .mobile.admin { padding-bottom: calc(150px + env(safe-area-inset-bottom)); } }
+@media (max-width: 899px) {
+  .as-fab { padding: 0; width: 52px; height: 52px; justify-content: center; font-size: 24px; }
+  .as-fab span { display: none; }
+}

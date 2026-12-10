@@ -193,9 +193,11 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
     <div className="page attbook">
       <div className="month-nav">
         <button onClick={() => setDate(addDays(date, -1))}>◀</button>
-        <b>{date.slice(0, 4)}년 {Number(date.slice(5, 7))}월 {Number(date.slice(8))}일({DOW[dowOf(date)]})</b>
+        <label className="date-label" title="눌러서 날짜 고르기">
+          <b>{date.slice(0, 4)}년 {Number(date.slice(5, 7))}월 {Number(date.slice(8))}일({DOW[dowOf(date)]}) 📅</b>
+          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        </label>
         <button onClick={() => setDate(addDays(date, 1))}>▶</button>
-        <input type="date" className="date-pick" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         {!isToday && <button className="ghost small-btn" onClick={() => setDate(kstToday())}>오늘</button>}
       </div>
       <div className="att-summary">
