@@ -205,10 +205,19 @@ function TodayTab({ students, today, absent, onKiosk }: { students: Student[]; t
 function StudentsTab({ students, reload }: { students: Student[]; reload(): Promise<void> }): JSX.Element {
   const [q, setQ] = useState('')
   const [session, setSession] = useState<string>('전체')
+  const [group, setGroup] = useKeep<string>('st-group', '전체')     // 부별 (초등부·선수단…)
+  const [grade, setGrade] = useKeep<string>('st-grade', '전체')     // 학년별 (유6·초1·중2…)
   const [showInactive, setShowInactive] = useState(false)
   const [editing, setEditing] = useState<Student | 'new' | null>(null)
   const all = students as StudentFull[]
-  const base = all.filter((s) => showInactive || s.active)
+  const base0 = all.filter((s) => showInactive || s.active)
+  // 부·학년 필터 (세션 버튼과 함께 겹쳐서 적용)
+  const gradeOf = (s: StudentFull): string => (s.grade ?? '').replace(/\s/g, '') || '미입력'
+  const groups = ['전체', ...[...new Set(base0.map((s) => s.group_name || '미지정'))].sort((a, b) => GROUP_ORDER(a) - GROUP_ORDER(b) || a.localeCompare(b, 'ko'))]
+  const grades = ['전체', ...[...new Set(base0.filter((s) => group === '전체' || (s.group_name || '미지정') === group).map(gradeOf))].sort((a, b) => GRADE_ORDER(a) - GRADE_ORDER(b))]
+  const base = base0
+    .filter((s) => group === '전체' || (s.group_name || '미지정') === group)
+    .filter((s) => grade === '전체' || gradeOf(s) === grade)
   const sessions = ['전체', ...[1, 2, 3, 4, 5, 6].filter((n) => base.some((s) => s.session_no === n)).map((n) => `${n}부`), ...(base.some((s) => !s.session_no) ? ['미지정'] : []), '차량', '국기원']
   const list = base
     .filter((s) =>
@@ -223,6 +232,8 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
         <span className="muted small">재원 {all.filter((s) => s.active).length}명</span>
       </div>
       <input className="search" placeholder="이름·출석번호·학교·학년·주소 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="filter-row">
+      <span className="filter-label">수업 시간</span>
       <div className="pills">
         {sessions.map((g) => (
           <button key={g} className={g === session ? 'pill on' : 'pill'} onClick={() => setSession(g)}>
@@ -230,6 +241,36 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
           </button>
         ))}
       </div>
+      </div>
+      <div className="filter-row">
+        <span className="filter-label">부별</span>
+        <div className="pills">
+          {groups.map((g) => (
+            <button key={g} className={g === group ? 'pill on' : 'pill'} onClick={() => { setGroup(g); setGrade('전체') }}>
+              {g}<span className="pill-count">{g === '전체' ? base0.length : base0.filter((s) => (s.group_name || '미지정') === g).length}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="filter-row">
+        <span className="filter-label">학년·나이</span>
+        <div className="pills">
+          {grades.map((g) => {
+            const pool = base0.filter((s) => group === '전체' || (s.group_name || '미지정') === group)
+            return (
+              <button key={g} className={g === grade ? 'pill on' : 'pill'} onClick={() => setGrade(g)}>
+                {gradeLabel(g)}<span className="pill-count">{g === '전체' ? pool.length : pool.filter((s) => gradeOf(s) === g).length}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      {(group !== '전체' || grade !== '전체' || session !== '전체') && (
+        <p className="small">
+          <b>{list.length}명</b> <span className="muted">· {[session !== '전체' && session, group !== '전체' && group, grade !== '전체' && gradeLabel(grade)].filter(Boolean).join(' · ')}</span>
+          <button className="ghost small-btn" onClick={() => { setSession('전체'); setGroup('전체'); setGrade('전체') }}>필터 지우기</button>
+        </p>
+      )}
       <label className="check"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> 퇴관한 학생도 보기</label>
       <ul className="list">
         {list.map((s) => (
@@ -258,6 +299,17 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
     </div>
   )
 }
+
+/** 부 순서: 유치부 → 초등부 → 중고등 → 입시반 → 선수단 → 일반부 → 그 외 */
+const GROUP_ORDER = (g: string): number => { const i = ['유치부', '초등부', '중고등', '입시반', '선수단', '일반부'].indexOf(g); return i < 0 ? 99 : i }
+/** 학년 순서: 유(나이) → 초 → 중 → 고 → 그 외 → 미입력 */
+const GRADE_ORDER = (g: string): number => {
+  const m = /^(유|초|중|고)(\d+)/.exec(g)
+  if (m) return { 유: 0, 초: 100, 중: 200, 고: 300 }[m[1] as '유' | '초' | '중' | '고'] + Number(m[2])
+  return g === '미입력' ? 999 : 500
+}
+/** 유6 → "6세", 초1 → "초1" */
+const gradeLabel = (g: string): string => { const m = /^유(\d+)$/.exec(g); return m ? `${m[1]}세` : g }
 
 async function uniqueCode(existing: string[]): Promise<string> {
   for (let i = 0; i < 50; i++) {
