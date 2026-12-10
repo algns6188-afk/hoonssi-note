@@ -232,10 +232,10 @@ const GROWTH_SCHEMA = {
       type: 'array', description: '체성분 표에서 값이 적힌 줄만',
       items: {
         type: 'object', additionalProperties: false,
-        required: ['date', 'weight', 'muscle', 'fat', 'fitness_note', 'balance_note'],
+        required: ['date', 'height', 'weight', 'muscle', 'fat', 'fitness_note', 'balance_note'],
         properties: {
           date: nullable({ type: 'string', description: '측정일자 M/D 형식 그대로 (예: 12/3)' }),
-          weight: num, muscle: num, fat: num, fitness_note: str, balance_note: str
+          height: nullable({ type: 'number', description: '키(cm). 표 왼쪽 여백 등 그 줄 옆에 따로 적힌 숫자(예: 175)' }), weight: num, muscle: num, fat: num, fitness_note: str, balance_note: str
         }
       }
     },
@@ -256,7 +256,7 @@ const GROWTH_SCHEMA = {
 const GROWTH_SYSTEM = `너는 태권도장 관리자를 돕는다. 사진은 손으로 작성한 "품새 선수단 입시·성장 기록부" 종이(1~2장)다.
 칸 이름과 JSON 필드:
 1. 선수 프로필: 선수 성명=student_name, 학교/학년=profile.school_grade, 현재 품·단=profile.poom, 주특기 품새=profile.main_poomsae, 자유품새 기술=profile.free_skill, 출결 상황=profile.attendance, 교과 등급=profile.subject_grade, 지망 대학 1·2·3지망=profile.univ1·univ2·univ3, 최종 목표=profile.final_goal
-2. 체성분(InBody)·체력 표의 각 줄: 측정일자=date, 체중(kg)=weight, 골격근량(kg)=muscle, 체지방률(%)=fat, 기초 체력 특이사항=fitness_note, 신체 균형 및 고관절 가동성 피드백=balance_note
+2. 체성분(InBody)·체력 표의 각 줄: 측정일자=date, 키(cm)=height(표 칸이 없어 줄 왼쪽 여백에 적기도 함, 예: 175), 체중(kg)=weight, 골격근량(kg)=muscle, 체지방률(%)=fat, 기초 체력 특이사항=fitness_note, 신체 균형 및 고관절 가동성 피드백=balance_note
 3. 품새 세부 기량(①~⑤ 중 동그라미): [정확성]=scores.accuracy, [표현력]=scores.expression, [도약력]=scores.jump, [회전력]=scores.spin, 부상·컨디션=injury
 4. 지도자 피드백: 이달의 주요 성장 및 성취=feedback.growth, 전국대회 실적 및 상장 관리=feedback.competition, 다음 달 목표 및 입시 제언=feedback.next_goal, 지도진 종합 피드백=feedback.coach
 규칙: 적힌 글자를 그대로 옮긴다(요약·추측·보정 금지). 비어 있는 칸은 null. 인쇄된 안내 문구(예: "유연성·밸런스·탄력 등 자유 기술")는 값이 아니다. 숫자 칸은 숫자만. 확신이 없는 칸은 읽은 대로 넣고 unreadable 에 칸 이름을 적는다.`

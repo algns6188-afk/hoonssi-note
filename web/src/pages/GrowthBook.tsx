@@ -5,7 +5,7 @@ import type { StudentFull } from './StudentForm'
 
 /* 입시반 "품새 선수단 입시·성장 기록부" — 한 달에 한 장, 달마다 쌓여 이력이 되고 아래에서 달별 변화를 봄 (관리자만) */
 
-interface Inbody { date: string; weight: number | null; muscle: number | null; fat: number | null; fitness_note: string; balance_note: string }
+interface Inbody { date: string; height: number | null; weight: number | null; muscle: number | null; fat: number | null; fitness_note: string; balance_note: string }
 interface Profile { school_grade: string; poom: string; main_poomsae: string; free_skill: string; attendance: string; subject_grade: string; univ1: string; univ2: string; univ3: string; final_goal: string }
 interface Scores { accuracy: number | null; expression: number | null; jump: number | null; spin: number | null }
 interface Feedback { growth: string; competition: string; next_goal: string; coach: string }
@@ -13,7 +13,7 @@ export interface GrowthData { profile: Profile; inbody: Inbody[]; scores: Scores
 interface Rec { id: string; student_id: string; month: string; data: GrowthData; updated_at: string }
 
 const EMPTY_PROFILE: Profile = { school_grade: '', poom: '', main_poomsae: '', free_skill: '', attendance: '', subject_grade: '', univ1: '', univ2: '', univ3: '', final_goal: '' }
-const EMPTY_ROW = (): Inbody => ({ date: '', weight: null, muscle: null, fat: null, fitness_note: '', balance_note: '' })
+const EMPTY_ROW = (): Inbody => ({ date: '', height: null, weight: null, muscle: null, fat: null, fitness_note: '', balance_note: '' })
 const empty = (): GrowthData => ({
   profile: { ...EMPTY_PROFILE }, inbody: [EMPTY_ROW()], scores: { accuracy: null, expression: null, jump: null, spin: null },
   injury: '', feedback: { growth: '', competition: '', next_goal: '', coach: '' }
@@ -55,7 +55,7 @@ const shiftMonth = (m: string, n: number): string => {
 const mLabel = (m: string): string => `${Number(m.slice(5))}월`
 const mLabelY = (m: string): string => `${m.slice(2, 4)}.${m.slice(5)}`
 /** 그달 마지막으로 값이 적힌 인바디 줄 */
-const lastInbody = (d: GrowthData): Inbody | null => [...d.inbody].reverse().find((r) => r.weight != null || r.muscle != null || r.fat != null) ?? null
+const lastInbody = (d: GrowthData): Inbody | null => [...d.inbody].reverse().find((r) => r.height != null || r.weight != null || r.muscle != null || r.fat != null) ?? null
 const numOrNull = (v: string): number | null => { const t = v.replace(/[^\d.]/g, ''); return t ? Number(t) : null }
 
 export default function GrowthBook({ students, member }: { students: Student[]; member: Member }): JSX.Element {
@@ -196,10 +196,10 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
       for (const [k] of SCORE_FIELDS) { const v = r.scores?.[k]; if (v != null && v >= 1 && v <= 5) { n.scores[k] = Math.round(v); keys.add('s.' + k) } }
       if (r.injury?.trim()) { n.injury = r.injury.trim(); keys.add('injury') }
       for (const [k] of FEEDBACK_FIELDS) { const v = r.feedback?.[k]; if (v?.trim()) { n.feedback[k] = v.trim(); keys.add('f.' + k) } }
-      const rows = (r.inbody ?? []).filter((x) => x.date || x.weight != null || x.muscle != null || x.fat != null || x.fitness_note || x.balance_note)
-        .map((x) => ({ date: x.date ?? '', weight: x.weight, muscle: x.muscle, fat: x.fat, fitness_note: x.fitness_note ?? '', balance_note: x.balance_note ?? '' }))
+      const rows = (r.inbody ?? []).filter((x) => x.date || x.height != null || x.weight != null || x.muscle != null || x.fat != null || x.fitness_note || x.balance_note)
+        .map((x) => ({ date: x.date ?? '', height: x.height ?? null, weight: x.weight, muscle: x.muscle, fat: x.fat, fitness_note: x.fitness_note ?? '', balance_note: x.balance_note ?? '' }))
       if (rows.length) {
-        const kept = n.inbody.filter((x) => x.date || x.weight != null || x.muscle != null || x.fat != null || x.fitness_note || x.balance_note)
+        const kept = n.inbody.filter((x) => x.date || x.height != null || x.weight != null || x.muscle != null || x.fat != null || x.fitness_note || x.balance_note)
         n.inbody = [...kept, ...rows]
         keys.add('inbody')
       }
@@ -260,12 +260,12 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
       <h3 className="gb-sec">2. 체성분(InBody) 및 체력 지표 기록</h3>
       <div className={`table-wrap ${mark('inbody')}`}>
         <table className="gb-table">
-          <thead><tr><th>측정일자</th><th>체중(kg)</th><th>골격근량(kg)</th><th>체지방률(%)</th><th>기초 체력 특이사항</th><th>신체 균형·고관절 가동성 피드백</th><th></th></tr></thead>
+          <thead><tr><th>측정일자</th><th>키(cm)</th><th>체중(kg)</th><th>골격근량(kg)</th><th>체지방률(%)</th><th>기초 체력 특이사항</th><th>신체 균형·고관절 가동성 피드백</th><th></th></tr></thead>
           <tbody>
             {d.inbody.map((r, i) => (
               <tr key={i}>
                 <td><input value={r.date} placeholder="12/3" onChange={(e) => edit((x) => { x.inbody[i].date = e.target.value }, 'inbody')} /></td>
-                {(['weight', 'muscle', 'fat'] as const).map((k) => (
+                {(['height', 'weight', 'muscle', 'fat'] as const).map((k) => (
                   <td key={k}><input inputMode="decimal" value={r[k] ?? ''} onChange={(e) => edit((x) => { x.inbody[i][k] = numOrNull(e.target.value) }, 'inbody')} /></td>
                 ))}
                 <td><textarea rows={2} value={r.fitness_note} onChange={(e) => edit((x) => { x.inbody[i].fitness_note = e.target.value }, 'inbody')} /></td>
@@ -323,7 +323,7 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
 interface AiResult {
   month: number | null; student_name: string | null
   profile: Partial<Record<keyof Profile, string | null>>
-  inbody: { date: string | null; weight: number | null; muscle: number | null; fat: number | null; fitness_note: string | null; balance_note: string | null }[]
+  inbody: { date: string | null; height: number | null; weight: number | null; muscle: number | null; fat: number | null; fitness_note: string | null; balance_note: string | null }[]
   scores: Partial<Record<keyof Scores, number | null>>
   injury: string | null
   feedback: Partial<Record<keyof Feedback, string | null>>
@@ -366,12 +366,12 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
       else if (x == null && y != null) items.push({ k, t: `${SHORT[k]} ${y} (첫 기록)`, cls: '' })
     }
     const ia = lastInbody(a), ib = lastInbody(b)
-    const nums: [keyof Inbody, string, string, boolean][] = [['weight', '체중', 'kg', false], ['muscle', '골격근량', 'kg', true], ['fat', '체지방률', '%', false]]
+    const nums: [keyof Inbody, string, string, boolean][] = [['height', '키', 'cm', true], ['weight', '체중', 'kg', false], ['muscle', '골격근량', 'kg', true], ['fat', '체지방률', '%', false]]
     for (const [k, label, unit, upGood] of nums) {
       const x = ia?.[k] as number | null | undefined, y = ib?.[k] as number | null | undefined
       if (x != null && y != null && x !== y) {
         const dd = Math.round((y - x) * 10) / 10
-        items.push({ k, t: `${label} ${x} → ${y}${unit} (${dd > 0 ? '+' : ''}${dd})`, cls: k === 'weight' ? '' : (dd > 0) === upGood ? 'up' : 'down' })
+        items.push({ k, t: `${label} ${x} → ${y}${unit} (${dd > 0 ? '+' : ''}${dd})`, cls: k === 'weight' || k === 'height' ? '' : (dd > 0) === upGood ? 'up' : 'down' })
       }
     }
     return { month: r.month, from: recs[i - 1].month, items }
@@ -414,6 +414,7 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
             {SCORE_FIELDS.map(([k]) => (
               <tr key={k}><th>{SHORT[k]}</th>{recs.map((r) => <td key={r.month}>{r.data.scores[k] ?? '·'}</td>)}</tr>
             ))}
+            <tr><th>키</th>{body.map((b, i) => <td key={i}>{b?.height ?? '·'}</td>)}</tr>
             <tr><th>체중</th>{body.map((b, i) => <td key={i}>{b?.weight ?? '·'}</td>)}</tr>
             <tr><th>골격근량</th>{body.map((b, i) => <td key={i}>{b?.muscle ?? '·'}</td>)}</tr>
             <tr><th>체지방률</th>{body.map((b, i) => <td key={i}>{b?.fat ?? '·'}</td>)}</tr>
