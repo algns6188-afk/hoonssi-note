@@ -1,6 +1,7 @@
 // 강철노트 관리자 자동 입력 (Supabase Edge Function)
 //  POST { text }                 → Claude 가 무슨 일인지 해석해서 "할 일 목록"(미리보기)만 돌려줌
 //  POST { text, execute: [...] } → 관리자가 [반영]을 누르면 실제로 처리 + 타임라인 기록
+//  POST { action: 'memo_ai', text } → 메모를 분석·요약해서 { title, summary, todos[] } 로 돌려줌 (저장은 화면에서)
 //  POST { action: 'growth_photo', images: [{ media_type, data }] } → 입시·성장 기록부 사진을 읽어 칸별 값으로 돌려줌 (관리자만, 저장은 안 함)
 import Anthropic from 'npm:@anthropic-ai/sdk@1.6.0'
 import { createClient } from 'npm:@supabase/supabase-js@2'
@@ -206,6 +207,73 @@ async function askClaude(key: string, userMsg: string): Promise<string> {
   const block = (res as { content: { type: string; text?: string }[] }).content.find((c) => c.type === 'text')
   if (!block?.text) throw new Error('empty')
   return block.text
+}
+
+/* ---------------- 메모 분석·요약 → 메모 + 할 일 ---------------- */
+
+const MEMO_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['title', 'summary', 'todos'],
+  properties: {
+    title: { type: 'string', description: '메모 제목 (20자 안쪽)' },
+    summary: { type: 'string', description: '핵심만 정리한 요약. 줄마다 "• " 로 시작하는 3~7줄' },
+    todos: {
+      type: 'array', description: '메모 안에서 실제로 해야 할 일만. 없으면 빈 배열',
+      items: {
+        type: 'object', additionalProperties: false, required: ['title', 'due'],
+        properties: {
+          title: { type: 'string', description: '할 일 한 줄 (동사로 끝나게, 30자 안쪽)' },
+          due: nullable({ type: 'string', description: '기한이 적혀 있으면 YYYY-MM-DD, 없으면 null' })
+        }
+      }
+    }
+  }
+}
+const MEMO_SYSTEM = `너는 태권도장 관장·사범의 업무 메모를 정리한다. 받은 메모를 읽고
+1) 짧은 제목, 2) 핵심 요약(• 로 시작하는 3~7줄), 3) 실제로 해야 할 일 목록을 만든다.
+규칙: 메모에 없는 내용을 지어내지 않는다. 사람 이름·금액·날짜는 그대로 옮긴다. "다음 주 화요일" 같은 날짜는 오늘 날짜를 기준으로 YYYY-MM-DD 로 바꾼다. 할 일이 없으면 빈 배열.`
+
+async function memoAi(text: string) {
+  if (!text) return { error: 'empty' }
+  const ai = pickAi()
+  if (!ai) return { error: 'no_api_key' }
+  const now = kstNow()
+  const userMsg = `오늘: ${kstDate()} (${KDAY[now.getUTCDay()]}요일)\n\n메모:\n<memo>\n${text}\n</memo>`
+  let raw: string
+  if (ai.provider === 'openai') {
+    const res = await fetch((Deno.env.get('OPENAI_BASE_URL') ?? 'https://api.openai.com/v1') + '/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ai.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4.1-mini',
+        messages: [{ role: 'system', content: MEMO_SYSTEM }, { role: 'user', content: userMsg }],
+        response_format: { type: 'json_schema', json_schema: { name: 'memo', strict: true, schema: MEMO_SCHEMA } }
+      })
+    })
+    const body = await res.text()
+    if (!res.ok) throw new Error(`openai ${res.status} ${body.slice(0, 300)}`)
+    const msg = JSON.parse(body).choices?.[0]?.message
+    if (msg?.refusal) throw new Error('refusal')
+    if (!msg?.content) throw new Error('empty')
+    raw = msg.content as string
+  } else {
+    const client = new Anthropic({ apiKey: ai.key })
+    const res = await client.beta.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 8000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: MEMO_SCHEMA } },
+      system: MEMO_SYSTEM,
+      messages: [{ role: 'user', content: userMsg }]
+    } as Parameters<typeof client.beta.messages.create>[0])
+    if ((res as { stop_reason?: string }).stop_reason === 'refusal') throw new Error('refusal')
+    const block = (res as { content: { type: string; text?: string }[] }).content.find((c) => c.type === 'text')
+    if (!block?.text) throw new Error('empty')
+    raw = block.text
+  }
+  return { ok: true, ai: ai.provider, result: JSON.parse(raw) }
 }
 
 /* ---------------- 입시·성장 기록부 사진 읽기 ---------------- */
@@ -425,6 +493,13 @@ Deno.serve(async (req) => {
   const member = await staffOf(req)
   if (!member) return json({ error: 'staff only' }, 403)
   const body = await req.json().catch(() => ({}))
+  if (body.action === 'memo_ai') {
+    try {
+      return json(await memoAi(String(body.text ?? '').trim().slice(0, 6000)))
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : String(e) }, 500)
+    }
+  }
   if (body.action === 'growth_photo') {
     if (member.role !== 'admin') return json({ error: 'admin only' }, 403)
     try {

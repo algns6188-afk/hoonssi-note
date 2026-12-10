@@ -15,8 +15,9 @@ import { InstallBanner, InstallGuide } from '../install'
 import { downloadBackup, lastBackupDays } from '../backup'
 import { NotifyCard } from '../notifyCard'
 import GrowthBook from './GrowthBook'
+import TodosTab, { useOpenTodoCount } from './Todos'
 
-type Tab = 'today' | 'students' | 'billing' | 'shuttle' | 'timeline' | 'more'
+type Tab = 'todo' | 'today' | 'students' | 'billing' | 'shuttle' | 'timeline' | 'more'
 const APP_URL = location.origin + location.pathname
 
 /** 관리자·선생님 화면 (한국어) */
@@ -27,6 +28,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
   const [shv, setShv] = useKeep<'table' | 'areas'>('admin-shv', 'table')
   const [stv0, setStv] = useKeep<'list' | 'growth'>('admin-stv', 'list')   // 학생 > 학생 관리 / 입시반 기록부(관리자만)
   const isAdmin = member.role === 'admin'
+  const todoCount = useOpenTodoCount()
   const stv = isAdmin ? stv0 : 'list'
   const STV: [typeof stv0, string][] = [['list', '학생 관리'], ['growth', '입시반 기록부']]
   const [dayKey, setDayKey] = useState(0) // 월별에서 날짜 눌렀을 때 일별 새로 열기
@@ -68,13 +70,13 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       <header className="m-head">
         <div className="logo">강</div>
         <div className="grow">
-          <div className="m-title">{tab === 'students' && stv === 'growth' ? '입시·성장 기록부' : tab === 'shuttle' && shv === 'areas' ? '운행 구역 표시' : tab === 'today' && att !== 'today' ? (att === 'daily' ? '일별 출석부' : '월별 출석부') : { today: '오늘 출석', students: '학생 관리', billing: '수납 관리', shuttle: '강철셔틀 · 차량표', timeline: '타임라인', more: '더보기' }[tab]}</div>
+          <div className="m-title">{tab === 'students' && stv === 'growth' ? '입시·성장 기록부' : tab === 'shuttle' && shv === 'areas' ? '운행 구역 표시' : tab === 'today' && att !== 'today' ? (att === 'daily' ? '일별 출석부' : '월별 출석부') : { todo: '할 일 · 메모', today: '오늘 출석', students: '학생 관리', billing: '수납 관리', shuttle: '강철셔틀 · 차량표', timeline: '타임라인', more: '더보기' }[tab]}</div>
           <div className="muted small">{member.display_name} · {member.role === 'admin' ? '관리자' : '선생님'}</div>
         </div>
       </header>
 
       <InstallBanner />
-      {tab !== 'more' && !(tab === 'shuttle' && shv === 'areas') && !(tab === 'students' && stv === 'growth') && <AssistantBox />}
+      {tab !== 'more' && tab !== 'todo' && !(tab === 'shuttle' && shv === 'areas') && !(tab === 'students' && stv === 'growth') && <AssistantBox />}
       {tab === 'today' && (
         <div className="att-subtabs">
           {([['today', '오늘'], ['daily', '일별'], ['monthly', '월별']] as const).map(([id, label]) => (
@@ -85,6 +87,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       {tab === 'today' && att === 'today' && <TodayTab students={students} today={today} absent={absent} onKiosk={() => setKiosk(true)} />}
       {tab === 'today' && att === 'daily' && <DailyBook key={dayKey} students={students} initialDate={openDay ?? undefined} />}
       {tab === 'today' && att === 'monthly' && <MonthlyBook students={students} onOpenDay={(d) => { setOpenDay(d); setDayKey(dayKey + 1); setAtt('daily') }} />}
+      {tab === 'todo' && <TodosTab member={member} />}
       {tab === 'students' && isAdmin && (
         <div className="att-subtabs">
           {STV.map(([id, label]) => <button key={id} className={stv === id ? 'pill on' : 'pill'} onClick={() => setStv(id)}>{label}</button>)}
@@ -107,10 +110,10 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
 
       <nav className="tabbar">
         <div className="side-brand"><div className="logo">강</div>강철노트</div>
-        {([['today', '✅', '출석'], ['students', '🥋', '학생'], ['billing', '💳', '수납'], ['shuttle', '🚐', '차량'], ['timeline', '🕒', '기록'], ['more', '⋯', '더보기']] as const).map(([id, icon, label]) => (
+        {([['todo', '📋', '할 일'], ['today', '✅', '출석'], ['students', '🥋', '학생'], ['billing', '💳', '수납'], ['shuttle', '🚐', '차량'], ['timeline', '🕒', '기록'], ['more', '⋯', '더보기']] as const).map(([id, icon, label]) => (
           <div key={id} className="tab-group">
             <button className={tab === id ? 'on' : ''} onClick={() => { setTab(id); if (id === 'today') setAtt('today'); if (id === 'shuttle') setShv('table') }}>
-              <span>{icon}</span>{label}
+              <span>{icon}</span>{label}{id === 'todo' && todoCount > 0 && <b className="tab-badge">{todoCount}</b>}
             </button>
             {id === 'shuttle' && tab === 'shuttle' && (
               <div className="subnav">
