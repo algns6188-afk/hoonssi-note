@@ -1,6 +1,7 @@
 // 강철노트 관리자 자동 입력 (Supabase Edge Function)
 //  POST { text }                 → Claude 가 무슨 일인지 해석해서 "할 일 목록"(미리보기)만 돌려줌
 //  POST { text, execute: [...] } → 관리자가 [반영]을 누르면 실제로 처리 + 타임라인 기록
+//  POST { action: 'growth_photo', images: [{ media_type, data }] } → 입시·성장 기록부 사진을 읽어 칸별 값으로 돌려줌 (관리자만, 저장은 안 함)
 import Anthropic from 'npm:@anthropic-ai/sdk@1.6.0'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -207,6 +208,113 @@ async function askClaude(key: string, userMsg: string): Promise<string> {
   return block.text
 }
 
+/* ---------------- 입시·성장 기록부 사진 읽기 ---------------- */
+
+const str = nullable({ type: 'string' })
+const num = nullable({ type: 'number' })
+const score = nullable({ type: 'integer', description: '동그라미 친 숫자 1~5. 표시가 없으면 null' })
+const GROWTH_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['month', 'student_name', 'profile', 'inbody', 'scores', 'injury', 'feedback', 'unreadable'],
+  properties: {
+    month: nullable({ type: 'integer', description: '오른쪽 위 "월" 칸에 적힌 달 (1~12)' }),
+    student_name: str,
+    profile: {
+      type: 'object', additionalProperties: false,
+      required: ['school_grade', 'poom', 'main_poomsae', 'free_skill', 'attendance', 'subject_grade', 'univ1', 'univ2', 'univ3', 'final_goal'],
+      properties: {
+        school_grade: str, poom: str, main_poomsae: str, free_skill: str, attendance: str,
+        subject_grade: str, univ1: str, univ2: str, univ3: str, final_goal: str
+      }
+    },
+    inbody: {
+      type: 'array', description: '체성분 표에서 값이 적힌 줄만',
+      items: {
+        type: 'object', additionalProperties: false,
+        required: ['date', 'weight', 'muscle', 'fat', 'fitness_note', 'balance_note'],
+        properties: {
+          date: nullable({ type: 'string', description: '측정일자 M/D 형식 그대로 (예: 12/3)' }),
+          weight: num, muscle: num, fat: num, fitness_note: str, balance_note: str
+        }
+      }
+    },
+    scores: {
+      type: 'object', additionalProperties: false,
+      required: ['accuracy', 'expression', 'jump', 'spin'],
+      properties: { accuracy: score, expression: score, jump: score, spin: score }
+    },
+    injury: str,
+    feedback: {
+      type: 'object', additionalProperties: false,
+      required: ['growth', 'competition', 'next_goal', 'coach'],
+      properties: { growth: str, competition: str, next_goal: str, coach: str }
+    },
+    unreadable: { type: 'array', items: { type: 'string' }, description: '글씨가 흐리거나 애매해서 확신이 없는 칸 이름 (한국어)' }
+  }
+}
+const GROWTH_SYSTEM = `너는 태권도장 관리자를 돕는다. 사진은 손으로 작성한 "품새 선수단 입시·성장 기록부" 종이(1~2장)다.
+칸 이름과 JSON 필드:
+1. 선수 프로필: 선수 성명=student_name, 학교/학년=profile.school_grade, 현재 품·단=profile.poom, 주특기 품새=profile.main_poomsae, 자유품새 기술=profile.free_skill, 출결 상황=profile.attendance, 교과 등급=profile.subject_grade, 지망 대학 1·2·3지망=profile.univ1·univ2·univ3, 최종 목표=profile.final_goal
+2. 체성분(InBody)·체력 표의 각 줄: 측정일자=date, 체중(kg)=weight, 골격근량(kg)=muscle, 체지방률(%)=fat, 기초 체력 특이사항=fitness_note, 신체 균형 및 고관절 가동성 피드백=balance_note
+3. 품새 세부 기량(①~⑤ 중 동그라미): [정확성]=scores.accuracy, [표현력]=scores.expression, [도약력]=scores.jump, [회전력]=scores.spin, 부상·컨디션=injury
+4. 지도자 피드백: 이달의 주요 성장 및 성취=feedback.growth, 전국대회 실적 및 상장 관리=feedback.competition, 다음 달 목표 및 입시 제언=feedback.next_goal, 지도진 종합 피드백=feedback.coach
+규칙: 적힌 글자를 그대로 옮긴다(요약·추측·보정 금지). 비어 있는 칸은 null. 인쇄된 안내 문구(예: "유연성·밸런스·탄력 등 자유 기술")는 값이 아니다. 숫자 칸은 숫자만. 확신이 없는 칸은 읽은 대로 넣고 unreadable 에 칸 이름을 적는다.`
+
+type Img = { media_type: string; data: string }
+async function readGrowthPhoto(images: unknown) {
+  const imgs = (Array.isArray(images) ? images : []).filter((x): x is Img =>
+    !!x && typeof (x as Img).data === 'string' && /^image\/(jpeg|png|webp|gif)$/.test((x as Img).media_type)).slice(0, 4)
+  if (!imgs.length) return { error: 'no_image' }
+  if (imgs.reduce((n, i) => n + i.data.length, 0) > 18_000_000) return { error: 'too_big' }
+  const ai = pickAi()
+  if (!ai) return { error: 'no_api_key' }
+  const ask = '이 기록부 사진에서 칸별 값을 읽어 주세요.'
+  let raw: string
+  if (ai.provider === 'openai') {
+    const res = await fetch((Deno.env.get('OPENAI_BASE_URL') ?? 'https://api.openai.com/v1') + '/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ai.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4.1-mini',
+        messages: [
+          { role: 'system', content: GROWTH_SYSTEM },
+          { role: 'user', content: [...imgs.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.media_type};base64,${i.data}` } })), { type: 'text', text: ask }] }
+        ],
+        response_format: { type: 'json_schema', json_schema: { name: 'growth', strict: true, schema: GROWTH_SCHEMA } }
+      })
+    })
+    const body = await res.text()
+    if (!res.ok) throw new Error(`openai ${res.status} ${body.slice(0, 300)}`)
+    const msg = JSON.parse(body).choices?.[0]?.message
+    if (msg?.refusal) throw new Error('refusal')
+    if (!msg?.content) throw new Error('empty')
+    raw = msg.content as string
+  } else {
+    const client = new Anthropic({ apiKey: ai.key })
+    const res = await client.beta.messages.create({
+      model: 'claude-opus-5-5',
+      max_tokens: 16000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: GROWTH_SCHEMA } },
+      system: GROWTH_SYSTEM,
+      messages: [{
+        role: 'user',
+        content: [
+          ...imgs.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })),
+          { type: 'text', text: ask }
+        ]
+      }]
+    } as Parameters<typeof client.beta.messages.create>[0])
+    if ((res as { stop_reason?: string }).stop_reason === 'refusal') throw new Error('refusal')
+    const block = (res as { content: { type: string; text?: string }[] }).content.find((c) => c.type === 'text')
+    if (!block?.text) throw new Error('empty')
+    raw = block.text
+  }
+  return { ok: true, ai: ai.provider, result: JSON.parse(raw) }
+}
+
 /* ---------------- 2) 반영 ---------------- */
 
 const KST_ISO = (date: string | null, time: string | null) => {
@@ -317,6 +425,14 @@ Deno.serve(async (req) => {
   const member = await staffOf(req)
   if (!member) return json({ error: 'staff only' }, 403)
   const body = await req.json().catch(() => ({}))
+  if (body.action === 'growth_photo') {
+    if (member.role !== 'admin') return json({ error: 'admin only' }, 403)
+    try {
+      return json(await readGrowthPhoto(body.images))
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : String(e) }, 500)
+    }
+  }
   const text = String(body.text ?? '').trim().slice(0, 1000)
   if (!text) return json({ error: 'empty' }, 400)
   try {
