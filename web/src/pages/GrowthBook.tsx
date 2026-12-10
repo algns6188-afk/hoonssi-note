@@ -72,15 +72,15 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
   const student = all.find((s) => s.id === sel) ?? null
 
   const loadDone = useCallback(async () => {
-    const { data, error } = await supabase.from('growth_records').select('student_id,month')
-    if (error) { setErr(/growth_records/.test(error.message) ? 'v28' : errText(error)); return }
+    const { data, error } = await supabase.from('growth_books').select('student_id,month')
+    if (error) { setErr(/growth_books/.test(error.message) ? 'v28' : errText(error)); return }
     const m: Record<string, string[]> = {}
     for (const r of (data as { student_id: string; month: string }[]) ?? []) (m[r.student_id] ??= []).push(r.month)
     setDone(m)
   }, [])
   const loadRecs = useCallback(async () => {
     if (!sel) { setRecs(null); return }
-    const { data } = await supabase.from('growth_records').select('*').eq('student_id', sel).order('month')
+    const { data } = await supabase.from('growth_books').select('*').eq('student_id', sel).order('month')
     setRecs(((data as Rec[]) ?? []).map((r) => ({ ...r, data: normalize(r.data) })))
   }, [sel])
   useEffect(() => { loadDone() }, [loadDone])
@@ -162,7 +162,7 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
 
   const save = async (): Promise<void> => {
     setBusy(true); setMsg(null)
-    const { error } = await supabase.from('growth_records').upsert({ org_id: member.org_id, student_id: student.id, month, data: d }, { onConflict: 'student_id,month' })
+    const { error } = await supabase.from('growth_books').upsert({ org_id: member.org_id, student_id: student.id, month, data: d }, { onConflict: 'student_id,month' })
     setBusy(false)
     if (error) return setMsg({ ok: false, text: '저장 실패: ' + errText(error) })
     setDirty(false); setAiKeys(new Set())
@@ -171,7 +171,7 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
   }
   const remove = async (): Promise<void> => {
     if (!cur || !window.confirm(`${student.name} ${mLabel(month)} 기록을 지울까요? 되돌릴 수 없어요.`)) return
-    await supabase.from('growth_records').delete().eq('id', cur.id)
+    await supabase.from('growth_books').delete().eq('id', cur.id)
     await onSaved()
   }
 
