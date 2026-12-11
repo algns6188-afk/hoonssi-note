@@ -43,10 +43,10 @@ interface Action {
   summary: string
 }
 
-/* 비용: 글 정리(AI 비서·메모 요약)는 가장 싼 Haiku, 손글씨 사진은 글씨 읽기가 더 정확한 Sonnet.
-   Supabase 비밀값 CLAUDE_PHOTO_MODEL=claude-haiku-5-5 로 사진도 Haiku 로 바꿀 수 있음 (더 싸지만 손글씨는 덜 정확할 수 있음) */
+/* 비용: 복잡한 일이 아니라서 전부 가장 싼 Claude Haiku 5.5 (AI 비서·메모 요약 1~2원, 사진 1장 2~3원 수준).
+   손글씨를 자주 잘못 읽으면 Supabase 비밀값 CLAUDE_PHOTO_MODEL=claude-sonnet-5-5 로 사진만 한 단계 위 모델로 바꿀 수 있음 */
 const CHEAP_MODEL = 'claude-haiku-5-5'
-const PHOTO_MODEL = (Deno.env.get('CLAUDE_PHOTO_MODEL') ?? '').trim() === 'claude-haiku-5-5' ? 'claude-haiku-5-5' : 'claude-sonnet-5-5'
+const PHOTO_MODEL = (Deno.env.get('CLAUDE_PHOTO_MODEL') ?? '').trim() === 'claude-sonnet-5-5' ? 'claude-sonnet-5-5' : 'claude-haiku-5-5'
 
 const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: 'null' }] })
 const SCHEMA = {
