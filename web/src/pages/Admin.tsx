@@ -29,6 +29,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
   const [stv0, setStv] = useKeep<'list' | 'growth'>('admin-stv', 'list')   // 학생 > 학생 관리 / 입시반 기록부(관리자만)
   const isAdmin = member.role === 'admin'
   const todoCount = useOpenTodoCount()
+  const MORE: ['more' | 'timeline', string][] = [['more', '설정·관리'], ['timeline', '기록(타임라인)']]
   const stv = isAdmin ? stv0 : 'list'
   const STV: [typeof stv0, string][] = [['list', '학생 관리'], ['growth', '입시반 기록부']]
   const [dayKey, setDayKey] = useState(0) // 월별에서 날짜 눌렀을 때 일별 새로 열기
@@ -105,14 +106,19 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       )}
       {tab === 'shuttle' && shv === 'table' && <ShuttleTab students={students} member={member} />}
       {tab === 'shuttle' && shv === 'areas' && <ShuttleAreasPage member={member} />}
+      {(tab === 'more' || tab === 'timeline') && (
+        <div className="att-subtabs">
+          {MORE.map(([id, label]) => <button key={id} className={tab === id ? 'pill on' : 'pill'} onClick={() => setTab(id)}>{label}</button>)}
+        </div>
+      )}
       {tab === 'timeline' && <TimelineTab />}
       {tab === 'more' && <MoreTab member={member} students={students} onKiosk={() => setKiosk(true)} />}
 
       <nav className="tabbar">
         <div className="side-brand"><div className="logo">강</div>강철노트</div>
-        {([['todo', '📋', '할 일'], ['today', '✅', '출석'], ['students', '🥋', '학생'], ['billing', '💳', '수납'], ['shuttle', '🚐', '차량'], ['timeline', '🕒', '기록'], ['more', '⋯', '더보기']] as const).map(([id, icon, label]) => (
+        {([['todo', '📋', '할 일'], ['today', '✅', '출석'], ['students', '🥋', '학생'], ['billing', '💳', '수납'], ['shuttle', '🚐', '차량'], ['more', '⋯', '더보기']] as const).map(([id, icon, label]) => (
           <div key={id} className="tab-group">
-            <button className={tab === id ? 'on' : ''} onClick={() => { setTab(id); if (id === 'today') setAtt('today'); if (id === 'shuttle') setShv('table') }}>
+            <button className={tab === id || (id === 'more' && tab === 'timeline') ? 'on' : ''} onClick={() => { setTab(id); if (id === 'today') setAtt('today'); if (id === 'shuttle') setShv('table') }}>
               <span>{icon}</span>{label}{id === 'todo' && todoCount > 0 && <b className="tab-badge">{todoCount}</b>}
             </button>
             {id === 'shuttle' && tab === 'shuttle' && (
@@ -125,6 +131,11 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
             {id === 'students' && tab === 'students' && isAdmin && (
               <div className="subnav">
                 {STV.map(([k, l]) => <button key={k} className={stv === k ? 'on' : ''} onClick={() => setStv(k)}>{l}</button>)}
+              </div>
+            )}
+            {id === 'more' && (tab === 'more' || tab === 'timeline') && (
+              <div className="subnav">
+                {MORE.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
               </div>
             )}
             {id === 'today' && tab === 'today' && (
@@ -693,8 +704,9 @@ function MoreTab({ member, students, onKiosk }: { member: Member; students: Stud
 
   return (
     <div className="page">
-      <NotifyCard userId={member.user_id} title="결제 알림 (이 폰)" offBody="학부모가 카드로 결제하거나 '입금했어요'를 누르면, 또 카드 결제를 취소하면 이 폰으로 바로 알려 드려요." />
+      {member.role === 'admin' && <BackupSection />}
       <ParentInviteSection students={students} />
+      <NotifyCard userId={member.user_id} title="결제 알림 (이 폰)" offBody="학부모가 카드로 결제하거나 '입금했어요'를 누르면, 또 카드 결제를 취소하면 이 폰으로 바로 알려 드려요." />
 
       <section className="card">
         <h3>출석 태블릿</h3>
@@ -702,8 +714,6 @@ function MoreTab({ member, students, onKiosk }: { member: Member; students: Stud
         <button className="wide" onClick={onKiosk}>📟 이 기기를 출석 화면으로</button>
         {member.role === 'admin' && <button className="wide" onClick={() => create('kiosk')}>🔑 태블릿 전용 가입 코드 만들기</button>}
       </section>
-
-      {member.role === 'admin' && <BackupSection />}
 
       {member.role === 'admin' && (
         <section className="card">
@@ -727,16 +737,12 @@ function MoreTab({ member, students, onKiosk }: { member: Member; students: Stud
         </ul>
       </section>
 
-      <section className="card">
-        <h3>앱 주소</h3>
-        <p className="small"><code>{APP_URL}</code></p>
-      </section>
-
-      <section className="card">
-        <h3>📲 홈 화면에 추가하는 법</h3>
-        <p className="muted small">학부모님이 물어보시면 이 화면을 보여 주세요. 학부모 화면에서는 각자 언어로 나와요.</p>
+      <details className="card more-fold">
+        <summary><b>📲 앱 주소 · 홈 화면에 추가하는 법</b> <span className="muted small">(가끔 쓰는 것)</span></summary>
+        <p className="small">앱 주소 <code>{APP_URL}</code></p>
+        <p className="muted small">학부모님이 물어보시면 아래를 보여 주세요. 학부모 화면에서는 각자 언어로 나와요.</p>
         <InstallGuide compact />
-      </section>
+      </details>
 
       <button className="ghost wide" onClick={() => supabase.auth.signOut()}>로그아웃</button>
     </div>

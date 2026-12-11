@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useKeep } from '../keep'
 import { supabase, errText, type Member } from '../supabase'
 import { isTuition, itemLabel, periodLabel, won, type FeeItem, type Invoice } from '../billing'
 import type { StudentFull } from './StudentForm'
@@ -45,6 +46,7 @@ export default function BillingTable({ invoices, period, students, items, member
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [methodSheet, setMethodSheet] = useState(false)
+  const [allCols, setAllCols] = useKeep<boolean>('bt-allcols', false)   // 폰: 기본은 꼭 필요한 칸만
   const [receiptFor, setReceiptFor] = useState<Inv | null>(null)
 
   const loadMethods = async (): Promise<void> => {
@@ -238,10 +240,11 @@ export default function BillingTable({ invoices, period, students, items, member
         <button onClick={exportCsv}>📥 엑셀출력</button>
         <button onClick={() => window.print()}>🖨 수납인쇄</button>
         <button className="ghost" onClick={() => setMethodSheet(true)}>⚙️ 결제방법</button>
+        <button className="ghost bt-cols-btn" onClick={() => setAllCols(!allCols)}>{allCols ? '↔ 꼭 필요한 칸만' : '↔ 칸 모두 보기'}</button>
       </div>
       {msg && <div className="bt-msg">{msg}</div>}
 
-      <div className="bt-wrap">
+      <div className={`bt-wrap ${allCols ? '' : 'compact'}`}>
         <table className="bt-table">
           <thead>
             <tr>

@@ -39,6 +39,7 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
   const [names, setNames] = useState<Record<string, string>>({})
   const [filter, setFilter] = useKeep<'all' | Scope>('todo-filter', 'all')
   const [showDone, setShowDone] = useState(false)
+  const [ticked, setTicked] = useState<Set<string>>(new Set())   // 체크만 해 둔 것 → [완료] 눌러야 완료로 넘어감
   const [err, setErr] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -104,10 +105,24 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
         <section className="card todo-card">
           <h3>✅ 할 일 <span className="muted small">{open.length}개</span> <span className="muted tiny todo-hint">☆ 누르면 맨 위로</span></h3>
           {open.length === 0 && <p className="muted small">남은 할 일이 없어요 🎉</p>}
+          {ticked.size > 0 && (
+            <div className="todo-donebar">
+              <span>✓ {ticked.size}개</span>
+              <button className="primary" onClick={async () => {
+                const ids = [...ticked]
+                setTicked(new Set())
+                setItems((xs) => xs?.map((x) => (ids.includes(x.id) ? { ...x, done: true, done_at: new Date().toISOString(), done_by: member.user_id } : x)) ?? null)
+                const { error } = await supabase.from('dojang_todos').update({ done: true }).in('id', ids)
+                if (error) { alert('실패: ' + errText(error)); load() }
+              }}>완료로 옮기기</button>
+              <button className="ghost small-btn" onClick={() => setTicked(new Set())}>체크 풀기</button>
+            </div>
+          )}
           <ul className="todo-list">
             {open.map((t) => (
-              <li key={t.id} className={t.pinned ? 'pinned' : ''}>
-                <input type="checkbox" checked={false} onChange={() => upd(t, { done: true })} aria-label="완료" />
+              <li key={t.id} className={`${t.pinned ? 'pinned' : ''} ${ticked.has(t.id) ? 'ticked' : ''}`}>
+                <input type="checkbox" checked={ticked.has(t.id)} aria-label="체크"
+                  onChange={() => { const n = new Set(ticked); n.has(t.id) ? n.delete(t.id) : n.add(t.id); setTicked(n) }} />
                 <button className={`star ${t.pinned ? 'on' : ''}`} title={t.pinned ? '중요 표시 끄기' : '중요 (맨 위로)'} onClick={() => upd(t, { pinned: !t.pinned })}>{t.pinned ? '★' : '☆'}</button>
                 <div className="grow">
                   <span className="todo-title" onClick={() => rename(t)}>{t.title}</span>

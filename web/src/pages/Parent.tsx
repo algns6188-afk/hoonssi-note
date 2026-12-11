@@ -53,10 +53,7 @@ export default function ParentApp({ member }: { member: Member }): JSX.Element {
       </header>
 
       <InstallBanner />
-      <NotifyCard userId={member.user_id} />
-      {kids && kids.length > 0 && <ParentShuttle kids={kids} />}
-      {kids && kids.length > 0 && <ParentPayments kids={kids} />}
-
+      {/* 학부모가 가장 궁금한 순서: 우리 아이 출석 → 낼 돈 → 차량 → 알림 설정 */}
       {kids === null ? (
         <p className="center muted">{t.loading}</p>
       ) : kids.length === 0 ? (
@@ -66,6 +63,9 @@ export default function ParentApp({ member }: { member: Member }): JSX.Element {
           {kids.map((k) => <KidCard key={k.id} kid={k} records={records.filter((r) => r.student_id === k.id)} absences={absences.filter((a) => a.student_id === k.id)} />)}
         </div>
       )}
+      {kids && kids.length > 0 && <ParentPayments kids={kids} />}
+      {kids && kids.length > 0 && <ParentShuttle kids={kids} />}
+      <NotifyCard userId={member.user_id} />
 
       <button className="ghost center-btn" onClick={() => supabase.auth.signOut()}>{t.logout}</button>
     </div>

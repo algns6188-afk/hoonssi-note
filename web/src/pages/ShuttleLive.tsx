@@ -84,6 +84,7 @@ export function RouteView({ data, run, day, trip, place, names, mineOnly, onEdit
 }): JSX.Element {
   const { t } = useI18n()
   const [tab, setTab] = useKeep<'route' | 'map'>('sh-view', 'route')
+  const wide = useWide(1200)   // 넓은 화면: 노선도와 지도를 나란히
   const date = kstDate()
   const list = stopsOn(data, run, day, date)
   const stopOf = (id: string): Stop | undefined => data.stops.find((s) => s.id === id)
@@ -92,20 +93,27 @@ export function RouteView({ data, run, day, trip, place, names, mineOnly, onEdit
   const arrived = run.kind !== 'from' ? trip?.passed.dojang_arrived : undefined   // 태권도장 도착 (GPS)
   const running = !!trip && !trip.ended_at && !trip.kid_done
   const now = Date.now()
+  // 학부모: 우리 아이 정류장 앞뒤만 보여 주고 나머지는 접어 둠 (화면이 너무 길어지지 않게)
+  const [allStops, setAllStops] = useState(false)
+  const mineIdx = mineOnly ? list.map((rs, i) => (ridersView(data, rs, run, day, date).some((v) => activeRide(v) && names(v.student_id)) ? i : -1)).filter((i) => i >= 0) : []
+  const fold = !!mineOnly && !allStops && mineIdx.length > 0 && list.length > 6
+  const lo = fold ? Math.max(0, Math.min(mineIdx[0], lastPassed >= 0 ? lastPassed : mineIdx[0]) - 1) : 0
+  const hi = fold ? Math.min(list.length - 1, mineIdx[mineIdx.length - 1] + 1) : list.length - 1
 
   return (
     <div className="rv">
-      <div className="rv-tabs">
+      {!wide && <div className="rv-tabs">
         <button className={tab === 'route' ? 'on' : ''} onClick={() => setTab('route')}>{t.shRoute}</button>
         <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>{t.shMap}</button>
-      </div>
+      </div>}
       {running && trip?.pos_at && (
         <p className="muted tiny rv-sig">📡 {t.shUpdated.replace('{n}', String(Math.max(0, Math.round((now - Date.parse(trip.pos_at)) / 1000))))}</p>
       )}
       {running && !trip?.pos_at && !mineOnly && <p className="muted tiny rv-sig">📡 {t.shNoGps}</p>}
       {trip?.kid_done && !trip.ended_at && mineOnly && <p className="muted tiny rv-sig">✓ {t.shKidDone}</p>}
 
-      {tab === 'route' ? (
+      <div className={wide ? 'rv-split' : ''}>
+      {(wide || tab === 'route') && (
         <ol className="rv-line">
           {run.kind !== 'to' && (
             <li className={`rv-stop dojang ${trip ? 'done' : ''}`}>
@@ -114,7 +122,9 @@ export function RouteView({ data, run, day, trip, place, names, mineOnly, onEdit
             </li>
           )}
           {running && lastPassed === -1 && list.length > 0 && <li className="rv-bus-top">🚐 {t.shBusHere}</li>}
+          {fold && lo > 0 && <li className="rv-more"><button className="ghost small-btn" onClick={() => setAllStops(true)}>⋯ {t.shMoreStops.replace('{n}', String(lo))}</button></li>}
           {list.map((rs, i) => {
+            if (i < lo || i > hi) return null
             const st = stopOf(rs.stop_id)
             const passedAt = trip?.passed[rs.id]
             const kids = ridersView(data, rs, run, day, date).map((v) => ({ v, n: names(v.student_id) })).filter((x) => x.n)
@@ -156,6 +166,8 @@ export function RouteView({ data, run, day, trip, place, names, mineOnly, onEdit
               </li>
             )
           })}
+          {fold && hi < list.length - 1 && <li className="rv-more"><button className="ghost small-btn" onClick={() => setAllStops(true)}>⋯ {t.shMoreStops.replace('{n}', String(list.length - 1 - hi))}</button></li>}
+          {mineOnly && allStops && mineIdx.length > 0 && list.length > 6 && <li className="rv-more"><button className="ghost small-btn" onClick={() => setAllStops(false)}>▲ {t.shLessStops}</button></li>}
           {run.kind !== 'from' && (
             <li className={`rv-stop dojang ${arrived ? 'done' : ''}`}>
               <span className="rv-dot">🥋</span>
@@ -165,9 +177,11 @@ export function RouteView({ data, run, day, trip, place, names, mineOnly, onEdit
             </li>
           )}
         </ol>
-      ) : (
-        <RouteMap data={data} run={run} list={list} trip={trip} place={place} parent={!!mineOnly} mineIds={!mineOnly ? new Set() : new Set(list.filter((rs) => ridersView(data, rs, run, day, date).some((v) => activeRide(v) && names(v.student_id))).map((rs) => rs.id))} />
       )}
+      {(wide || tab === 'map') && (<div className="rv-split-map">
+        <RouteMap data={data} run={run} list={list} trip={trip} place={place} parent={!!mineOnly} mineIds={!mineOnly ? new Set() : new Set(list.filter((rs) => ridersView(data, rs, run, day, date).some((v) => activeRide(v) && names(v.student_id))).map((rs) => rs.id))} />
+      </div>)}
+      </div>
     </div>
   )
 }
@@ -259,6 +273,19 @@ function RouteMap({ data, run, list, trip, place, mineIds, parent }: {
       {noCoords && <p className="muted small center">{t.shNoCoords}</p>}
     </div>
   )
+}
+
+/** 화면 너비가 px 이상인지 (창 크기 바꾸면 따라 바뀜) */
+function useWide(px: number): boolean {
+  const q = `(min-width: ${px}px)`
+  const [ok, setOk] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia(q)
+    const on = (): void => setOk(m.matches)
+    m.addEventListener('change', on)
+    return () => m.removeEventListener('change', on)
+  }, [q])
+  return ok
 }
 
 /* ---------------- 기사님 운행 모드 (휴대폰 GPS로 위치 보내기) ---------------- */

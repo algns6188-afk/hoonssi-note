@@ -944,3 +944,24 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
   .as-fab { padding: 0; width: 52px; height: 52px; justify-content: center; font-size: 24px; }
   .as-fab span { display: none; }
 }
+.more-fold summary { cursor: pointer; list-style: none; }
+.more-fold summary::-webkit-details-marker { display: none; }
+.more-fold summary::before { content: '▸ '; }
+.more-fold[open] summary::before { content: '▾ '; }
+.more-fold[open] { display: flex; flex-direction: column; gap: 8px; }
+/* 차량표: 넓은 화면에서 노선도 | 지도 나란히 */
+.rv-split { display: grid; grid-template-columns: minmax(340px, 1fr) 1.2fr; gap: 16px; align-items: start; }
+.rv-split-map { position: sticky; top: 12px; }
+@media (min-width: 1200px) { .admin .card.run-detail { max-width: none; } }
+/* 수납 표: 폰에서는 꼭 필요한 칸만 (이름·항목·금액·상태·미납·현금영수증·저장), 버튼으로 모두 보기 */
+.bt-cols-btn { display: none; }
+@media (max-width: 899px) {
+  .bt-cols-btn { display: inline-flex; }
+  .bt-wrap.compact .bt-total { display: none; }
+  .bt-wrap.compact :is(th, td):is(:nth-child(2), :nth-child(3), :nth-child(5), :nth-child(6), :nth-child(7), :nth-child(10), :nth-child(13), :nth-child(15), :nth-child(16), :nth-child(17)) { display: none; }
+}
+.todo-list li.ticked .todo-title { text-decoration: line-through; color: var(--muted); }
+.todo-list li.ticked { background: #f4f7f2; }
+.todo-donebar { position: sticky; top: 8px; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #eaf6ec; border: 1px solid #b9e0c0; border-radius: 12px; padding: 8px 10px; }
+.todo-donebar span { font-weight: 700; color: #1f7a3a; flex: 1; }
+.rv-more { list-style: none; text-align: center; padding: 4px 0; }
