@@ -705,6 +705,9 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   const member = await staffOf(req)
   if (!member) return json({ error: 'staff only' }, 403)
+  // 데모(둘러보기) 도장은 AI 기능을 막음 — 도장 AI 요금이 나가지 않게
+  const { data: og } = await db.from('orgs').select('demo').eq('id', member.org_id).maybeSingle()
+  if ((og as { demo?: boolean } | null)?.demo) return json({ error: '데모 화면에서는 AI 기능을 쓸 수 없어요 (실제 도장에서만 사용)' })
   const body = await req.json().catch(() => ({}))
   if (body.action === 'memo_ai') {
     try {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { supabase, type Member } from './supabase'
+import { supabase, enterDemo, isDemoEmail, DEMO, loginEmail, type Member } from './supabase'
 import { DICTS, LangContext, detectLang, type Lang } from './i18n'
 import AuthScreen, { JoinScreen } from './pages/Auth'
 import AdminApp from './pages/Admin'
@@ -57,5 +57,18 @@ export default function App(): JSX.Element {
   else if (member.role === 'parent') screen = <ParentApp member={member} />
   else screen = <AdminApp member={member} />
 
-  return <LangContext.Provider value={{ lang, t, setLang }}>{screen}</LangContext.Provider>
+  const demo = isDemoEmail(session?.user?.email)
+  const asAdmin = session?.user?.email === loginEmail(DEMO.admin)
+  return (
+    <LangContext.Provider value={{ lang, t, setLang }}>
+      {demo && member && (
+        <div className="demo-bar">
+          <span>🔍 데모 화면 · 가짜 데이터 · 결제는 테스트</span>
+          <button onClick={() => { void enterDemo(asAdmin ? 'parent' : 'admin') }}>{asAdmin ? '👪 학부모 화면으로' : '🥋 관리자 화면으로'}</button>
+          <button onClick={() => { void supabase.auth.signOut() }}>나가기</button>
+        </div>
+      )}
+      {screen}
+    </LangContext.Provider>
+  )
 }

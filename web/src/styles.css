@@ -965,3 +965,9 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 .todo-donebar { position: sticky; top: 8px; z-index: 2; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: #eaf6ec; border: 1px solid #b9e0c0; border-radius: 12px; padding: 8px 10px; }
 .todo-donebar span { font-weight: 700; color: #1f7a3a; flex: 1; }
 .rv-more { list-style: none; text-align: center; padding: 4px 0; }
+/* 데모(둘러보기) */
+.demo-entry { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; border: 1px dashed #b9c8ee; background: #f5f8ff; }
+.demo-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+  background: #1d4ed8; color: #fff; font-size: 13px; font-weight: 700; padding: 6px 10px calc(6px) ; padding-top: calc(6px + env(safe-area-inset-top)); }
+.demo-bar button { background: rgba(255,255,255,.18); color: #fff; border: 0; border-radius: 999px; padding: 4px 10px; font-size: 12px; font-weight: 700; }
+

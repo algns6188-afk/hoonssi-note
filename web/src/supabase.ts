@@ -80,3 +80,13 @@ export function errText(e: unknown): string {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message)
   return String(e)
 }
+
+/** 심사·체험용 데모 도장 계정 (가짜 데이터만 있는 별도 도장 — 실제 도장 데이터와 완전히 분리) */
+export const DEMO = { admin: 'demo-admin', parent: 'demo-parent', pw: 'Kangcheol-Demo-2026!' }
+export const isDemoEmail = (email: string | undefined | null): boolean =>
+  !!email && [loginEmail(DEMO.admin), loginEmail(DEMO.parent)].includes(email.toLowerCase())
+export async function enterDemo(who: 'admin' | 'parent'): Promise<string | null> {
+  await supabase.auth.signOut().catch(() => {})
+  const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(who === 'admin' ? DEMO.admin : DEMO.parent), password: DEMO.pw })
+  return error ? error.message : null
+}

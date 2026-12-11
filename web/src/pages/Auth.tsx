@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { supabase, loginEmail, errText } from '../supabase'
+import { supabase, loginEmail, errText, enterDemo } from '../supabase'
 import { LANGS, useI18n, type Lang } from '../i18n'
 import { InstallBanner, InstallLink } from '../install'
 import { CodeInput } from '../codeInput'
@@ -65,7 +65,31 @@ export default function AuthScreen(): JSX.Element {
         <button className="link-btn small" onClick={() => pick('parent')}>← {t.back}</button>
       )}
       <InstallLink />
+      <DemoEntry />
     </div>
+  )
+}
+
+/** 로그인 없이 둘러보기 (결제 심사·체험용): 가짜 데이터만 있는 데모 도장으로 들어감 */
+function DemoEntry(): JSX.Element {
+  const [busy, setBusy] = useState<'admin' | 'parent' | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  const go = async (who: 'admin' | 'parent'): Promise<void> => {
+    setBusy(who); setErr(null)
+    const e = await enterDemo(who)
+    setBusy(null)
+    if (e) setErr('데모 화면을 아직 준비 중이에요. 잠시 뒤 다시 눌러 주세요.')
+  }
+  return (
+    <section className="card demo-entry">
+      <b>🔍 로그인 없이 둘러보기</b>
+      <span className="muted small">결제 심사·체험용 데모 도장이에요. 가짜 데이터라 실제 학생 정보는 보이지 않고, 결제는 테스트라 돈이 나가지 않아요. (Demo · no real data)</span>
+      <div className="row">
+        <button className="grow" disabled={!!busy} onClick={() => go('admin')}>{busy === 'admin' ? '…' : '🥋 관리자 화면'}</button>
+        <button className="grow" disabled={!!busy} onClick={() => go('parent')}>{busy === 'parent' ? '…' : '👪 학부모 화면'}</button>
+      </div>
+      {err && <div className="error small">{err}</div>}
+    </section>
   )
 }
 
