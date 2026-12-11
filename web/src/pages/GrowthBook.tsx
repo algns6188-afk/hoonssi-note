@@ -332,12 +332,12 @@ interface AiResult {
   unreadable: string[]
 }
 
-/** 폰 사진은 커서 긴 변 1600px JPEG 로 줄여서 보냄 */
+/** 폰 사진은 커서 긴 변 1400px JPEG 로 줄여서 보냄 */
 async function shrink(file: File): Promise<{ media_type: string; data: string }> {
   const url = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error('사진을 열 수 없어요')); i.src = url })
-    const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight))
+    const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight))   // 1400px: 손글씨는 읽히고 비용은 줄임
     const c = document.createElement('canvas')
     c.width = Math.round(img.naturalWidth * scale); c.height = Math.round(img.naturalHeight * scale)
     c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)

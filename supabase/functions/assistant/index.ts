@@ -43,6 +43,11 @@ interface Action {
   summary: string
 }
 
+/* 비용: 글 정리(AI 비서·메모 요약)는 가장 싼 Haiku, 손글씨 사진은 글씨 읽기가 더 정확한 Sonnet.
+   Supabase 비밀값 CLAUDE_PHOTO_MODEL=claude-haiku-5-5 로 사진도 Haiku 로 바꿀 수 있음 (더 싸지만 손글씨는 덜 정확할 수 있음) */
+const CHEAP_MODEL = 'claude-haiku-5-5'
+const PHOTO_MODEL = (Deno.env.get('CLAUDE_PHOTO_MODEL') ?? '').trim() === 'claude-haiku-5-5' ? 'claude-haiku-5-5' : 'claude-sonnet-5-5'
+
 const nullable = (schema: Record<string, unknown>) => ({ anyOf: [schema, { type: 'null' }] })
 const SCHEMA = {
   type: 'object',
@@ -194,10 +199,8 @@ async function plan(text: string, org: string) {
 async function askClaude(key: string, userMsg: string): Promise<string> {
   const client = new Anthropic({ apiKey: key })
   const res = await client.beta.messages.create({
-    model: 'claude-opus-5-5',
+    model: CHEAP_MODEL,   // 글 정리는 가벼운 일이라 가장 싼 모델 (1번에 1~2원 수준)
     max_tokens: 8000,
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
     output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
     system: SYSTEM,
     messages: [{ role: 'user', content: userMsg }]
@@ -260,10 +263,8 @@ async function memoAi(text: string) {
   } else {
     const client = new Anthropic({ apiKey: ai.key })
     const res = await client.beta.messages.create({
-      model: 'claude-opus-5-5',
+      model: CHEAP_MODEL,
       max_tokens: 8000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
       output_config: { effort: 'low', format: { type: 'json_schema', schema: MEMO_SCHEMA } },
       system: MEMO_SYSTEM,
       messages: [{ role: 'user', content: userMsg }]
@@ -362,11 +363,10 @@ async function readGrowthPhoto(images: unknown) {
   } else {
     const client = new Anthropic({ apiKey: ai.key })
     const res = await client.beta.messages.create({
-      model: 'claude-opus-5-5',
+      model: PHOTO_MODEL,
       max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: GROWTH_SCHEMA } },
+      ...(PHOTO_MODEL === 'claude-sonnet-5-5' ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: GROWTH_SCHEMA } },
       system: GROWTH_SYSTEM,
       messages: [{
         role: 'user',
