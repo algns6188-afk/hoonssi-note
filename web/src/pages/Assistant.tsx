@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase, errText } from '../supabase'
 
 interface Action {
-  type: 'record_payment' | 'create_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'note'
+  type: 'record_payment' | 'create_invoice' | 'cancel_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'student_add' | 'student_update' | 'todo_add' | 'memo_add' | 'note'
   student_ids: string[]
   summary: string
   [k: string]: unknown
@@ -16,9 +16,9 @@ interface Plan {
 }
 
 const ICON: Record<Action['type'], string> = {
-  record_payment: '💳', create_invoice: '🧾', attendance: '✅', absence: '🚫', add_payer: '👤', ride: '🚐', note: '📝'
+  record_payment: '💳', create_invoice: '🧾', cancel_invoice: '🗑', attendance: '✅', absence: '🚫', add_payer: '👤', ride: '🚐', student_add: '🆕', student_update: '🥋', todo_add: '📋', memo_add: '🗒', note: '📝'
 }
-const EXAMPLES = ['김민준 11월 수련비 입금완료', '서연이 내일 결석 (감기)', '민준이 어제 4시에 왔는데 체크 못함', '지훈이 도복비 3만원 청구', '민준이 아빠 김철수 이름으로 입금함', '민준이 내일 하원차 안 탐', '서연이 1부 등원 관산초 정문에서 탑승 추가']
+const EXAMPLES = ['김민준 11월 수련비 입금완료', '서연이 내일 병가 (감기)', '민준이 내일 하원차 안 탐', '김하늘 초3 2부 신규 등록, 엄마 010-1234-5678', '지훈이 3부로 변경', '이번 달 미납자 누구야?', '매트 소독 업체 전화하기 할 일 추가', '민준이 어제 4시에 왔는데 체크 못함']
 
 /** 관리자 화면 맨 위: 한 줄 쓰면 AI가 알아서 정리 → [반영] */
 export default function AssistantBox(): JSX.Element {
@@ -182,7 +182,7 @@ export function AssistantFab(): JSX.Element {
         <div className="sheet-bg" onClick={() => setOpen(false)}>
           <div className="sheet as-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-head"><h2>🤖 AI 비서</h2><button className="ghost" onClick={() => setOpen(false)}>✕</button></div>
-            <p className="muted small">입금·출결·청구처럼 할 일을 말하듯 적으면 정리해서 처리해요. 반영하기 전에 확인할 수 있어요.</p>
+            <p className="muted small">말하듯 적으면 정리해서 처리해요. <b>수납</b>(입금·청구·취소), <b>출결</b>(결석·병가·체험학습·조퇴·출석 대신 기록), <b>학생</b>(신규 등록·정보 변경·퇴관), <b>차량</b>(탑승 추가·안 탐·정류장 변경), <b>할 일·메모</b>를 할 수 있고, "이번 달 미납자 누구야?"처럼 물어봐도 돼요. 반영하기 전에 확인할 수 있어요.</p>
             <AssistantBox />
           </div>
         </div>

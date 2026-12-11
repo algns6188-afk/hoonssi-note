@@ -26,7 +26,7 @@ const CORS = {
 const json = (v: unknown, status = 200): Response =>
   new Response(JSON.stringify(v), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-type ActionType = 'record_payment' | 'create_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'note'
+type ActionType = 'record_payment' | 'create_invoice' | 'cancel_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'student_add' | 'student_update' | 'todo_add' | 'memo_add' | 'note'
 interface Action {
   type: ActionType
   student_ids: string[]
@@ -41,6 +41,9 @@ interface Action {
   reason: string | null
   note: string | null
   ride?: { kind: string; scope: string; run: string; stop: string; to_stop: string }   // 차량 변경 (안 쓰면 빈 글자)
+  changes?: { field: string; value: string }[]   // 학생 등록·정보 바꾸기
+  absence_kind?: string                          // absent·sick·trip·early
+  todo_scope?: string                            // shared(도장 공통)·mine(나만)
   summary: string
 }
 
@@ -62,9 +65,9 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'student_ids', 'item_name', 'period', 'amount', 'method', 'payer_name', 'kind', 'date', 'time', 'reason', 'note', 'ride', 'summary'],
+        required: ['type', 'student_ids', 'item_name', 'period', 'amount', 'method', 'payer_name', 'kind', 'date', 'time', 'reason', 'note', 'ride', 'changes', 'absence_kind', 'todo_scope', 'summary'],
         properties: {
-          type: { type: 'string', enum: ['record_payment', 'create_invoice', 'attendance', 'absence', 'add_payer', 'ride', 'note'] },
+          type: { type: 'string', enum: ['record_payment', 'create_invoice', 'cancel_invoice', 'attendance', 'absence', 'add_payer', 'ride', 'student_add', 'student_update', 'todo_add', 'memo_add', 'note'] },
           student_ids: { type: 'array', items: { type: 'string' } },
           item_name: nullable({ type: 'string' }),
           period: nullable({ type: 'string', description: 'YYYY-MM (수련비처럼 달이 있는 항목만)' }),
@@ -87,6 +90,18 @@ const SCHEMA = {
               to_stop: { type: 'string', description: 'change 일 때 새 정류장 이름' }
             }
           },
+          changes: {
+            type: 'array', description: 'student_add·student_update 일 때 바꿀 칸들. 다른 작업이면 빈 배열',
+            items: {
+              type: 'object', additionalProperties: false, required: ['field', 'value'],
+              properties: {
+                field: { type: 'string', enum: ['name', 'group_name', 'session_no', 'school', 'grade', 'phone', 'address', 'notes', 'monthly_fee', 'shuttle_use', 'active', 'guardian_phone', 'guardian_relation'] },
+                value: { type: 'string', description: 'session_no·monthly_fee 는 숫자, shuttle_use·active 는 "true"/"false" (퇴관=active false)' }
+              }
+            }
+          },
+          absence_kind: { type: 'string', enum: ['', 'absent', 'sick', 'trip', 'early'], description: 'absence 일 때: absent=결석, sick=병가, trip=체험학습, early=조퇴. 다른 작업이면 ""' },
+          todo_scope: { type: 'string', enum: ['', 'shared', 'mine'], description: 'todo_add·memo_add 일 때: shared=도장 공통, mine=나만 보기. 말이 없으면 shared' },
           summary: { type: 'string', description: '이 작업 한 줄 설명. 예: 김민준 11월 수련비 150,000원 납부 완료 (계좌이체)' }
         }
       }
@@ -104,6 +119,13 @@ const SYSTEM = `당신은 태권도장 관리 프로그램 "강철노트"의 입
 - absence: 결석. "서연이 내일 결석 (감기)" → date, reason.
 - add_payer: 예금주명(입금자 이름) 등록. "민준이 아빠 이름 김철수로 입금함" → payer_name.
 - ride: 차량(셔틀) 코스 변경. "테스트 1부등원 관산초 정문 추가" → ride.kind=add, ride.run="1부 등원", ride.stop="관산초 정문". "민준이 내일 하원차 안 탐" → kind=skip, scope=once, date=내일, run=그 아이가 타는 하원 운행. "서연이 3부 하원 내리는 곳 OO으로" → kind=change, ride.to_stop="OO". 날짜를 말하면 scope=once(그날만), 아니면 scope=always(계속). run·stop 은 아래 '운행 목록'에 있는 이름 그대로 씁니다. 목록에 없는 정류장이면 question 으로 되묻지 말고 그대로 적으세요(반영할 때 알려 줍니다).
+- cancel_invoice: 청구 취소. "민준이 12월 수련비 청구 취소해줘" → item_name, period.
+- student_add: 새 학생 등록. "김하늘 초3 2부 신규 등록, 엄마 010-1234-5678" → student_ids 는 빈 배열, changes 에 name(필수)·grade·session_no·group_name·school·guardian_phone·guardian_relation 등.
+- student_update: 학생 정보 바꾸기. "민준이 3부로 변경", "서연이 퇴관", "지훈이 수련비 18만원으로", "하늘이 엄마 번호 010-…" → changes 에 바꿀 칸만. 퇴관이면 active=false, 다시 다니면 active=true.
+- absence 의 종류는 absence_kind 로: 결석 absent, 병가·아파서 sick, 체험학습·여행 trip, 조퇴 early.
+- todo_add: 할 일 등록. "매트 청소 업체 전화하기 할일 추가" → note 에 할 일 한 줄, 기한이 있으면 date, todo_scope(공통/나만).
+- memo_add: 메모 저장. "메모: 다음 달 승급심사 12명 예정" → note 에 메모 내용, todo_scope.
+- 질문(예: "이번 달 미납자 누구야?", "오늘 결석 누구야?", "민준이 몇 부야?")이면 actions 는 빈 배열로 두고, 아래 자료를 보고 reply 에 바로 답합니다. 자료에 없는 것은 모른다고 말합니다.
 - note: 위에 해당하지 않는 내용은 note 로 그대로 기록만. reply 에서 "자동 처리하지 않는 내용이라 타임라인에 메모로 남겨요"라고 알려 주세요.
 
 규칙:
@@ -112,7 +134,7 @@ const SYSTEM = `당신은 태권도장 관리 프로그램 "강철노트"의 입
 - 날짜(오늘·내일·어제·요일)는 아래 '오늘'을 기준으로 YYYY-MM-DD 로 계산합니다. "11월 수련비"의 연도는 오늘과 가장 가까운 해입니다.
 - "15만" = 150000, "3만5천" = 35000 처럼 금액을 숫자로 바꿉니다.
 - 한 메모에 여러 일이 있으면 여러 작업으로 나눕니다. 여러 학생이면 student_ids 에 모두 넣습니다.
-- 각 작업의 summary 는 학생 이름이 들어간 한국어 한 줄로 씁니다. 쓰지 않는 칸은 null 로 둡니다(ride 칸은 "").`
+- 각 작업의 summary 는 학생 이름이 들어간 한국어 한 줄로 씁니다. 쓰지 않는 칸은 null 로 둡니다(ride·absence_kind·todo_scope 는 "", changes 는 빈 배열).`
 
 const KDAY = ['일', '월', '화', '수', '목', '금', '토']
 const kstNow = () => new Date(Date.now() + 9 * 3600_000)
@@ -128,7 +150,7 @@ async function staffOf(req: Request) {
 
 async function loadContext(org: string) {
   const [s, p, i, f] = await Promise.all([
-    db.from('students').select('id,name,group_name,code,monthly_fee,active').eq('org_id', org).order('name'),
+    db.from('students').select('id,name,group_name,code,monthly_fee,active,grade,session_no,shuttle_use,school').eq('org_id', org).order('name'),
     db.from('payer_names').select('student_id,name'),
     db.from('invoices').select('id,student_id,item_name,period,amount,status').eq('org_id', org).in('status', ['unpaid', 'reported']).order('created_at'),
     db.from('fee_items').select('name,default_amount,monthly').eq('org_id', org).eq('active', true).order('sort')
@@ -138,7 +160,13 @@ async function loadContext(org: string) {
     db.from('run_stops').select('id,run_id,stop_id,at_time'),
     db.from('stops').select('id,name,parent_name').eq('org_id', org)
   ])
-  return { students: s.data ?? [], payers: p.data ?? [], invoices: i.data ?? [], items: f.data ?? [], runs: r.data ?? [], runStops: rs.data ?? [], stops: st.data ?? [] }
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
+  const [at, ab] = await Promise.all([
+    db.from('attendance').select('student_id,kind,at').eq('org_id', org).gte('at', new Date(`${today}T00:00:00+09:00`).toISOString()),
+    db.from('absences').select('student_id,reason,kind').eq('org_id', org).eq('date', today)
+  ])
+  return { students: s.data ?? [], payers: p.data ?? [], invoices: i.data ?? [], items: f.data ?? [], runs: r.data ?? [], runStops: rs.data ?? [], stops: st.data ?? [],
+    todayAtt: at.data ?? [], todayAbs: ab.data ?? [] }
 }
 const KIND_KO: Record<string, string> = { to: '등원', from: '하원', mixed: '하원+등원' }
 
@@ -190,8 +218,11 @@ async function plan(text: string, org: string) {
   const context = [
     `오늘: ${kstDate()} (${KDAY[now.getUTCDay()]}요일) ${now.toISOString().slice(11, 16)}`,
     '',
-    '학생 목록 (id | 이름 | 부 | 출석번호 | 예금주명 | 상태):',
-    ...ctx.students.map((s) => `${s.id} | ${s.name} | ${s.group_name || '-'} | ${s.code} | ${payersOf(s.id).join(', ') || '-'} | ${s.active ? '재원' : '퇴관'}`),
+    '학생 목록 (id | 이름 | 부 | 학년 | 수업 | 차량 | 월 수련비 | 출석번호 | 예금주명 | 상태):',
+    ...ctx.students.map((s) => `${s.id} | ${s.name} | ${s.group_name || '-'} | ${s.grade || '-'} | ${s.session_no ? s.session_no + '부' : '-'} | ${s.shuttle_use ? '차량' : '-'} | ${s.monthly_fee ?? '-'} | ${s.code} | ${payersOf(s.id).join(', ') || '-'} | ${s.active ? '재원' : '퇴관'}`),
+    '',
+    `오늘 출결: 등원 ${new Set(ctx.todayAtt.filter((x) => x.kind === 'in').map((x) => x.student_id)).size}명 · 하원 ${new Set(ctx.todayAtt.filter((x) => x.kind === 'out').map((x) => x.student_id)).size}명`,
+    `오늘 결석·병가 등: ${ctx.todayAbs.map((x) => `${nameOf(x.student_id)}(${({ sick: '병가', trip: '체험학습', early: '조퇴' } as Record<string, string>)[x.kind ?? ''] ?? '결석'}${x.reason ? ' ' + x.reason : ''})`).join(', ') || '없음'}`,
     '',
     '미납 청구 (학생 | 항목 | 금액 | 상태):',
     ...(ctx.invoices.length ? ctx.invoices.map((v) => `${nameOf(v.student_id)} | ${label(v)} | ${v.amount} | ${v.status === 'reported' ? '학부모 입금 신고' : '미납'}`) : ['(없음)']),
@@ -452,7 +483,9 @@ async function run(actions: Action[], text: string, member: { user_id: string; o
   for (const a of actions) {
     const sids = a.student_ids.filter((id) => ids.has(id))
     try {
-      if (a.type !== 'note' && !sids.length) throw new Error('학생을 찾지 못했어요')
+      const noStudent = ['note', 'student_add', 'todo_add', 'memo_add'].includes(a.type)
+      if (!noStudent && !sids.length) throw new Error('학생을 찾지 못했어요')
+      if (noStudent && a.type !== 'note') { await solo(a); results.push({ summary: a.summary, ok: true }); continue }
       for (const sid of sids) await one(a, sid)
       if (a.type === 'note') {
         await db.from('timeline').insert({ org_id: org, kind: 'note', summary: `📝 ${a.note ?? a.summary}`, student_id: sids[0] ?? null, actor: member.user_id })
@@ -521,9 +554,10 @@ async function run(actions: Action[], text: string, member: { user_id: string; o
         return
       }
       case 'absence': {
+        const kind = ['absent', 'sick', 'trip', 'early'].includes(a.absence_kind ?? '') ? a.absence_kind : 'absent'
         const r = await db.from('absences').upsert({
           org_id: org, student_id: sid, date: a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date) ? a.date : kstDate(),
-          reason: a.reason ?? '', created_by: member.user_id
+          reason: a.reason ?? '', kind, created_by: member.user_id
         }, { onConflict: 'student_id,date' })
         if (r.error) throw new Error(r.error.message)
         return
@@ -532,6 +566,25 @@ async function run(actions: Action[], text: string, member: { user_id: string; o
         if (!a.payer_name) throw new Error('이름이 없어요')
         const r = await db.from('payer_names').upsert({ student_id: sid, name: a.payer_name.trim() }, { onConflict: 'student_id,name', ignoreDuplicates: true })
         if (r.error) throw new Error(r.error.message)
+        return
+      }
+      case 'cancel_invoice': {
+        if (!item) throw new Error('어떤 청구인지 몰라요')
+        const { data: inv } = await db.from('invoices').select('id,period').eq('student_id', sid).eq('item_name', item).in('status', ['unpaid', 'reported']).order('created_at')
+        const target = (inv ?? []).find((v) => !a.period || v.period === a.period)
+        if (!target) throw new Error('취소할 미납 청구를 못 찾았어요 (이미 납부한 건은 수납 화면에서 처리해 주세요)')
+        const u = await db.from('invoices').update({ status: 'canceled' }).eq('id', target.id)
+        if (u.error) throw new Error(u.error.message)
+        return
+      }
+      case 'student_update': {
+        const { patch, contact } = studentPatch(a.changes ?? [])
+        if (!Object.keys(patch).length && !contact) throw new Error('바꿀 내용을 몰라요')
+        if (Object.keys(patch).length) {
+          const u = await db.from('students').update(patch).eq('id', sid)
+          if (u.error) throw new Error(u.error.message)
+        }
+        if (contact) await saveContact(sid, contact)
         return
       }
       case 'ride': {
@@ -588,6 +641,63 @@ async function run(actions: Action[], text: string, member: { user_id: string; o
       case 'note':
         return
     }
+  }
+
+  /** 학생 없이 하는 일: 새 학생 등록, 할 일·메모 */
+  async function solo(a: Action) {
+    if (a.type === 'student_add') {
+      const { patch, contact } = studentPatch(a.changes ?? [])
+      const name = String(patch.name ?? '').trim()
+      if (!name) throw new Error('이름을 몰라요')
+      if (ctx.students.some((x) => x.name === name && x.active)) throw new Error(`이미 "${name}" 학생이 있어요. 같은 이름이면 이름 뒤에 A·B를 붙여 주세요`)
+      const used = new Set(ctx.students.map((x) => x.code))
+      let code = ''
+      for (let i = 0; i < 200 && (!code || used.has(code)); i++) code = String(1000 + Math.floor(Math.random() * 9000))
+      const r = await db.from('students').insert({ org_id: org, name, code, active: true, joined_on: kstDate(), ...patch }).select('id').single()
+      if (r.error) throw new Error(r.error.message)
+      if (contact) await saveContact((r.data as { id: string }).id, contact)
+      return
+    }
+    if (a.type === 'todo_add' || a.type === 'memo_add') {
+      const title = (a.note ?? a.summary ?? '').trim()
+      if (!title) throw new Error('내용이 없어요')
+      const r = await db.from('dojang_todos').insert({
+        org_id: org, owner: a.todo_scope === 'mine' ? member.user_id : null, kind: a.type === 'todo_add' ? 'todo' : 'memo',
+        title: title.slice(0, 200), body: a.type === 'memo_add' && title.length > 40 ? title : '',
+        due: a.type === 'todo_add' && a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date) ? a.date : null,
+        source: 'ai', created_by: member.user_id
+      })
+      if (r.error) throw new Error(/dojang_todos/.test(r.error.message) ? '할 일 기능 설치 전이에요 (schema-v29)' : r.error.message)
+    }
+  }
+
+  /** changes → students 표 칸 / 보호자 연락처 */
+  function studentPatch(changes: { field: string; value: string }[]) {
+    const patch: Record<string, unknown> = {}
+    let cPhone = '', cRel = ''
+    for (const c of changes) {
+      const v = String(c.value ?? '').trim()
+      switch (c.field) {
+        case 'name': case 'group_name': case 'school': case 'grade': case 'phone': case 'address': case 'notes': patch[c.field] = v; break
+        case 'session_no': { const n = parseInt(v.replace(/\D/g, ''), 10); patch.session_no = n >= 1 && n <= 9 ? n : null; break }
+        case 'monthly_fee': { const n = parseInt(v.replace(/[^\d]/g, ''), 10); if (n >= 0) patch.monthly_fee = n; break }
+        case 'shuttle_use': patch.shuttle_use = /^(true|예|네|1|사용|이용)$/i.test(v); break
+        case 'active': { const on = /^(true|예|1|재원|복귀)$/i.test(v); patch.active = on; patch.left_on = on ? null : kstDate(); break }
+        case 'guardian_phone': cPhone = v; break
+        case 'guardian_relation': cRel = v; break
+      }
+    }
+    const contact = cPhone.replace(/\D/g, '') ? { phone: cPhone, relation: cRel } : null
+    return { patch, contact }
+  }
+  async function saveContact(sid: string, c: { phone: string; relation: string }) {
+    const phone = c.phone.replace(/[^\d-]/g, '')
+    const { data: ex } = await db.from('student_contacts').select('id,relation,phone').eq('student_id', sid).order('sort')
+    const same = (ex ?? []).find((x) => (c.relation && x.relation === c.relation) || x.phone.replace(/\D/g, '') === phone.replace(/\D/g, ''))
+    const r = same
+      ? await db.from('student_contacts').update({ phone, relation: c.relation || same.relation }).eq('id', same.id)
+      : await db.from('student_contacts').insert({ student_id: sid, phone, relation: c.relation || '보호자', sort: (ex ?? []).length })
+    if (r.error) throw new Error(r.error.message)
   }
 }
 
