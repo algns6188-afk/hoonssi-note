@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { supabase, errText } from '../supabase'
 
 interface Action {
-  type: 'record_payment' | 'create_invoice' | 'attendance' | 'absence' | 'add_payer' | 'note'
+  type: 'record_payment' | 'create_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'note'
   student_ids: string[]
   summary: string
   [k: string]: unknown
@@ -16,9 +16,9 @@ interface Plan {
 }
 
 const ICON: Record<Action['type'], string> = {
-  record_payment: '💳', create_invoice: '🧾', attendance: '✅', absence: '🚫', add_payer: '👤', note: '📝'
+  record_payment: '💳', create_invoice: '🧾', attendance: '✅', absence: '🚫', add_payer: '👤', ride: '🚐', note: '📝'
 }
-const EXAMPLES = ['김민준 11월 수련비 입금완료', '서연이 내일 결석 (감기)', '민준이 어제 4시에 왔는데 체크 못함', '지훈이 도복비 3만원 청구', '민준이 아빠 김철수 이름으로 입금함']
+const EXAMPLES = ['김민준 11월 수련비 입금완료', '서연이 내일 결석 (감기)', '민준이 어제 4시에 왔는데 체크 못함', '지훈이 도복비 3만원 청구', '민준이 아빠 김철수 이름으로 입금함', '민준이 내일 하원차 안 탐', '서연이 1부 등원 관산초 정문에서 탑승 추가']
 
 /** 관리자 화면 맨 위: 한 줄 쓰면 AI가 알아서 정리 → [반영] */
 export default function AssistantBox(): JSX.Element {

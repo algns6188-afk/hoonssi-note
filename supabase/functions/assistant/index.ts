@@ -26,7 +26,7 @@ const CORS = {
 const json = (v: unknown, status = 200): Response =>
   new Response(JSON.stringify(v), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-type ActionType = 'record_payment' | 'create_invoice' | 'attendance' | 'absence' | 'add_payer' | 'note'
+type ActionType = 'record_payment' | 'create_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'note'
 interface Action {
   type: ActionType
   student_ids: string[]
@@ -40,6 +40,7 @@ interface Action {
   time: string | null
   reason: string | null
   note: string | null
+  ride?: { kind: string; scope: string; run: string; stop: string; to_stop: string }   // 차량 변경 (안 쓰면 빈 글자)
   summary: string
 }
 
@@ -61,9 +62,9 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'student_ids', 'item_name', 'period', 'amount', 'method', 'payer_name', 'kind', 'date', 'time', 'reason', 'note', 'summary'],
+        required: ['type', 'student_ids', 'item_name', 'period', 'amount', 'method', 'payer_name', 'kind', 'date', 'time', 'reason', 'note', 'ride', 'summary'],
         properties: {
-          type: { type: 'string', enum: ['record_payment', 'create_invoice', 'attendance', 'absence', 'add_payer', 'note'] },
+          type: { type: 'string', enum: ['record_payment', 'create_invoice', 'attendance', 'absence', 'add_payer', 'ride', 'note'] },
           student_ids: { type: 'array', items: { type: 'string' } },
           item_name: nullable({ type: 'string' }),
           period: nullable({ type: 'string', description: 'YYYY-MM (수련비처럼 달이 있는 항목만)' }),
@@ -75,6 +76,17 @@ const SCHEMA = {
           time: nullable({ type: 'string', description: 'HH:MM (24시간)' }),
           reason: nullable({ type: 'string' }),
           note: nullable({ type: 'string' }),
+          ride: {
+            type: 'object', additionalProperties: false, required: ['kind', 'scope', 'run', 'stop', 'to_stop'],
+            description: 'type=ride 일 때만 채움. 다른 작업이면 모든 칸을 "" 로',
+            properties: {
+              kind: { type: 'string', enum: ['', 'add', 'skip', 'change'], description: 'add=탑승 추가, skip=안 탐, change=정류장 변경' },
+              scope: { type: 'string', enum: ['', 'once', 'always'], description: 'once=그날 하루(date 필요), always=계속' },
+              run: { type: 'string', description: '운행 이름 (아래 운행 목록에서, 예: "1부 등원")' },
+              stop: { type: 'string', description: 'add·skip 의 정류장 이름 (운행 목록의 정류장 이름 그대로)' },
+              to_stop: { type: 'string', description: 'change 일 때 새 정류장 이름' }
+            }
+          },
           summary: { type: 'string', description: '이 작업 한 줄 설명. 예: 김민준 11월 수련비 150,000원 납부 완료 (계좌이체)' }
         }
       }
@@ -91,7 +103,8 @@ const SYSTEM = `당신은 태권도장 관리 프로그램 "강철노트"의 입
 - attendance: 출석 체크를 대신 기록. "민준이 어제 4시에 왔는데 체크 못함" → kind=in, date, time.
 - absence: 결석. "서연이 내일 결석 (감기)" → date, reason.
 - add_payer: 예금주명(입금자 이름) 등록. "민준이 아빠 이름 김철수로 입금함" → payer_name.
-- note: 위에 해당하지 않거나 아직 프로그램에 없는 기능(차량 코스 변경 등)은 note 로 그대로 기록만. reply 에서 "아직 자동 처리하지 않는 내용이라 타임라인에 메모로 남겨요"라고 알려 주세요.
+- ride: 차량(셔틀) 코스 변경. "테스트 1부등원 관산초 정문 추가" → ride.kind=add, ride.run="1부 등원", ride.stop="관산초 정문". "민준이 내일 하원차 안 탐" → kind=skip, scope=once, date=내일, run=그 아이가 타는 하원 운행. "서연이 3부 하원 내리는 곳 OO으로" → kind=change, ride.to_stop="OO". 날짜를 말하면 scope=once(그날만), 아니면 scope=always(계속). run·stop 은 아래 '운행 목록'에 있는 이름 그대로 씁니다. 목록에 없는 정류장이면 question 으로 되묻지 말고 그대로 적으세요(반영할 때 알려 줍니다).
+- note: 위에 해당하지 않는 내용은 note 로 그대로 기록만. reply 에서 "자동 처리하지 않는 내용이라 타임라인에 메모로 남겨요"라고 알려 주세요.
 
 규칙:
 - 학생은 아래 목록의 id 로 지정합니다. "민준이"처럼 이름 일부·애칭도 맞추고, 입금자 이름(예금주명)으로도 찾습니다.
@@ -99,7 +112,7 @@ const SYSTEM = `당신은 태권도장 관리 프로그램 "강철노트"의 입
 - 날짜(오늘·내일·어제·요일)는 아래 '오늘'을 기준으로 YYYY-MM-DD 로 계산합니다. "11월 수련비"의 연도는 오늘과 가장 가까운 해입니다.
 - "15만" = 150000, "3만5천" = 35000 처럼 금액을 숫자로 바꿉니다.
 - 한 메모에 여러 일이 있으면 여러 작업으로 나눕니다. 여러 학생이면 student_ids 에 모두 넣습니다.
-- 각 작업의 summary 는 학생 이름이 들어간 한국어 한 줄로 씁니다. 쓰지 않는 칸은 null 로 둡니다.`
+- 각 작업의 summary 는 학생 이름이 들어간 한국어 한 줄로 씁니다. 쓰지 않는 칸은 null 로 둡니다(ride 칸은 "").`
 
 const KDAY = ['일', '월', '화', '수', '목', '금', '토']
 const kstNow = () => new Date(Date.now() + 9 * 3600_000)
@@ -120,8 +133,14 @@ async function loadContext(org: string) {
     db.from('invoices').select('id,student_id,item_name,period,amount,status').eq('org_id', org).in('status', ['unpaid', 'reported']).order('created_at'),
     db.from('fee_items').select('name,default_amount,monthly').eq('org_id', org).eq('active', true).order('sort')
   ])
-  return { students: s.data ?? [], payers: p.data ?? [], invoices: i.data ?? [], items: f.data ?? [] }
+  const [r, rs, st] = await Promise.all([
+    db.from('runs').select('id,name,kind,active').eq('org_id', org).eq('active', true).order('sort'),
+    db.from('run_stops').select('id,run_id,stop_id,at_time'),
+    db.from('stops').select('id,name,parent_name').eq('org_id', org)
+  ])
+  return { students: s.data ?? [], payers: p.data ?? [], invoices: i.data ?? [], items: f.data ?? [], runs: r.data ?? [], runStops: rs.data ?? [], stops: st.data ?? [] }
 }
+const KIND_KO: Record<string, string> = { to: '등원', from: '하원', mixed: '하원+등원' }
 
 /* ---------------- 1) 해석 (미리보기) ---------------- */
 
@@ -178,7 +197,11 @@ async function plan(text: string, org: string) {
     ...(ctx.invoices.length ? ctx.invoices.map((v) => `${nameOf(v.student_id)} | ${label(v)} | ${v.amount} | ${v.status === 'reported' ? '학부모 입금 신고' : '미납'}`) : ['(없음)']),
     '',
     '청구 항목 (이름 | 기본 금액 | 매달):',
-    ...ctx.items.map((i) => `${i.name} | ${i.default_amount} | ${i.monthly ? '예' : '아니오'}`)
+    ...ctx.items.map((i) => `${i.name} | ${i.default_amount} | ${i.monthly ? '예' : '아니오'}`),
+    '',
+    '운행 목록 (운행 이름 [종류]: 정류장들):',
+    ...ctx.runs.map((r) => `${r.name} [${KIND_KO[r.kind] ?? r.kind}]: ${ctx.runStops.filter((x) => x.run_id === r.id).sort((a, b) => String(a.at_time).localeCompare(String(b.at_time)))
+      .map((x) => ctx.stops.find((q) => q.id === x.stop_id)?.name).filter(Boolean).join(', ') || '(정류장 없음)'}`)
   ].join('\n')
 
   const userMsg = `${context}\n\n관리자 메모:\n<memo>\n${text}\n</memo>`
@@ -412,7 +435,15 @@ const KST_ISO = (date: string | null, time: string | null) => {
   return new Date(`${d}T${t}:00+09:00`).toISOString()
 }
 
-async function run(actions: Action[], text: string, member: { user_id: string; org_id: string; display_name: string }) {
+/** 로그인한 관리자 권한으로 부르는 DB (차량 변경 신청·승인 함수가 "누가 했는지"를 봄) */
+function userDb(token: string) {
+  let anon = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
+  if (!anon) { try { const m = JSON.parse(Deno.env.get('SUPABASE_PUBLISHABLE_KEYS') ?? ''); anon = m?.default ?? Object.values(m ?? {})[0] ?? '' } catch { /* 없음 */ } }
+  return createClient(Deno.env.get('SUPABASE_URL')!, anon, { auth: { persistSession: false }, global: { headers: { Authorization: `Bearer ${token}` } } })
+}
+const normKo = (x: string) => (x ?? '').replace(/[\s·()\-_/]/g, '').toLowerCase()
+
+async function run(actions: Action[], text: string, member: { user_id: string; org_id: string; display_name: string }, token = '') {
   const org = member.org_id
   const ctx = await loadContext(org)
   const ids = new Set(ctx.students.map((s) => s.id))
@@ -503,6 +534,57 @@ async function run(actions: Action[], text: string, member: { user_id: string; o
         if (r.error) throw new Error(r.error.message)
         return
       }
+      case 'ride': {
+        const rd = a.ride ?? { kind: '', scope: '', run: '', stop: '', to_stop: '' }
+        if (!['add', 'skip', 'change'].includes(rd.kind)) throw new Error('어떤 차량 변경인지 몰라요')
+        // 운행 찾기
+        const want = normKo(rd.run)
+        const exact = ctx.runs.filter((r) => normKo(r.name) === want)
+        const runs = exact.length ? exact : ctx.runs.filter((r) => want && (normKo(r.name).includes(want) || want.includes(normKo(r.name))))
+        if (runs.length !== 1) throw new Error(runs.length ? `"${rd.run}" 운행이 여러 개예요 (${runs.map((r) => r.name).join(', ')})` : `"${rd.run}" 운행을 못 찾았어요`)
+        const ru = runs[0]
+        const rsOf = ctx.runStops.filter((x) => x.run_id === ru.id)
+        const nameOfRs = (x: { stop_id: string }) => ctx.stops.find((q) => q.id === x.stop_id)
+        const findStop = (nm: string) => {
+          const w = normKo(nm); if (!w) return null
+          const hits = rsOf.filter((x) => { const q = nameOfRs(x); return q && [q.name, q.parent_name].some((n) => n && (normKo(n) === w || normKo(n).includes(w) || w.includes(normKo(n)))) })
+          if (hits.length > 1) { const ex = hits.filter((x) => normKo(nameOfRs(x)?.name ?? '') === w); if (ex.length === 1) return ex[0] }
+          return hits.length === 1 ? hits[0] : null
+        }
+        const { data: mine } = await db.from('ride_assignments').select('run_stop_id,action').eq('student_id', sid).in('run_stop_id', rsOf.map((x) => x.id))
+        let from: string | null = null, to: string | null = null
+        if (rd.kind === 'add') {
+          const hit = findStop(rd.stop || rd.to_stop)
+          if (!hit) throw new Error(`${ru.name}에 "${rd.stop || rd.to_stop}" 정류장이 없어요. 차량표에서 그 운행에 정류장을 먼저 넣어 주세요`)
+          to = hit.id
+        } else {
+          const cur = rd.kind === 'skip' && rd.stop ? findStop(rd.stop)?.id : null
+          from = cur ?? (mine?.length === 1 ? mine[0].run_stop_id : null)
+          if (!from) throw new Error(mine?.length ? `${st.name}이(가) ${ru.name}에서 타는 곳이 여러 개예요. 정류장 이름을 같이 적어 주세요` : `${st.name}은(는) ${ru.name}에 타는 곳이 없어요`)
+          if (rd.kind === 'change') {
+            const hit = findStop(rd.to_stop || rd.stop)
+            if (!hit) throw new Error(`${ru.name}에 "${rd.to_stop || rd.stop}" 정류장이 없어요. 차량표에서 그 운행에 정류장을 먼저 넣어 주세요`)
+            to = hit.id
+          }
+        }
+        const action = mine?.find((m) => m.run_stop_id === from)?.action ?? (ru.kind === 'from' ? 'alight' : 'board')
+        const once = rd.scope === 'once'
+        const day = a.date && /^\d{4}-\d{2}-\d{2}$/.test(a.date) ? a.date : kstDate()
+        if (!token) throw new Error('로그인 정보가 없어요')
+        const u = userDb(token)
+        const sub = await u.rpc('submit_ride_request', {
+          p_student: sid, p_kind: rd.kind, p_scope: once ? 'once' : 'always', p_date: once ? day : null,
+          p_from: from, p_to: to, p_action: action, p_weekdays: '', p_reason: a.reason ?? 'AI 비서 입력'
+        })
+        if (sub.error) throw new Error(sub.error.message)
+        const sr = sub.data as { id?: string; error?: string }
+        if (!sr?.id) throw new Error(sr?.error ?? '차량 변경을 만들지 못했어요')
+        const dec = await u.rpc('decide_ride_request', { p_id: sr.id, p_ok: true, p_note: 'AI 비서' })
+        if (dec.error) throw new Error(dec.error.message)
+        const dr = dec.data as { error?: string }
+        if (dr?.error) throw new Error(dr.error)
+        return
+      }
       case 'note':
         return
     }
@@ -532,7 +614,7 @@ Deno.serve(async (req) => {
   const text = String(body.text ?? '').trim().slice(0, 1000)
   if (!text) return json({ error: 'empty' }, 400)
   try {
-    if (Array.isArray(body.execute)) return json(await run(body.execute as Action[], text, member))
+    if (Array.isArray(body.execute)) return json(await run(body.execute as Action[], text, member, (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '')))
     return json(await plan(text, member.org_id))
   } catch (e) {
     return json({ error: e instanceof Error ? e.message : String(e) }, 500)
