@@ -278,15 +278,16 @@ async function memoAi(text: string) {
 
 /* ---------------- 입시·성장 기록부 사진 읽기 ---------------- */
 
-const str = nullable({ type: 'string' })
-const num = nullable({ type: 'number' })
-const score = nullable({ type: 'integer', description: '동그라미 친 숫자 1~5. 표시가 없으면 null' })
+// 빈 칸은 null 대신 "" (숫자도 글자로 받음) — Claude 는 null 허용 칸을 16개까지만 받아서
+const str = { type: 'string', description: '비어 있으면 ""' }
+const num = { type: 'string', description: '숫자만 (예: 54.8). 비어 있으면 ""' }
+const score = { type: 'integer', description: '동그라미·체크한 숫자 1~5. 표시가 없으면 0' }
 const GROWTH_SCHEMA = {
   type: 'object',
   additionalProperties: false,
   required: ['month', 'student_name', 'profile', 'inbody', 'scores', 'injury', 'feedback', 'unreadable'],
   properties: {
-    month: nullable({ type: 'integer', description: '오른쪽 위 "월" 칸에 적힌 달 (1~12)' }),
+    month: { type: 'integer', description: '오른쪽 위 "월" 칸에 적힌 달 (1~12). 없으면 0' },
     student_name: str,
     profile: {
       type: 'object', additionalProperties: false,
@@ -302,8 +303,8 @@ const GROWTH_SCHEMA = {
         type: 'object', additionalProperties: false,
         required: ['date', 'height', 'weight', 'muscle', 'fat', 'fitness_note', 'balance_note'],
         properties: {
-          date: nullable({ type: 'string', description: '측정일자 M/D 형식 그대로 (예: 12/3)' }),
-          height: nullable({ type: 'number', description: '키(cm). 표 왼쪽 여백 등 그 줄 옆에 따로 적힌 숫자(예: 175)' }), weight: num, muscle: num, fat: num, fitness_note: str, balance_note: str
+          date: { type: 'string', description: '측정일자 M/D 형식 그대로 (예: 12/3). 비어 있으면 ""' },
+          height: { type: 'string', description: '키(cm). 표 왼쪽 여백 등 그 줄 옆에 따로 적힌 숫자(예: 175). 비어 있으면 ""' }, weight: num, muscle: num, fat: num, fitness_note: str, balance_note: str
         }
       }
     },
@@ -327,7 +328,7 @@ const GROWTH_SYSTEM = `너는 태권도장 관리자를 돕는다. 사진은 손
 2. 체성분(InBody)·체력 표의 각 줄: 측정일자=date, 키(cm)=height(표 칸이 없어 줄 왼쪽 여백에 적기도 함, 예: 175), 체중(kg)=weight, 골격근량(kg)=muscle, 체지방률(%)=fat, 기초 체력 특이사항=fitness_note, 신체 균형 및 고관절 가동성 피드백=balance_note
 3. 품새 세부 기량(①~⑤ 중 동그라미): [정확성]=scores.accuracy, [표현력]=scores.expression, [도약력]=scores.jump, [회전력]=scores.spin, 부상·컨디션=injury
 4. 지도자 피드백: 이달의 주요 성장 및 성취=feedback.growth, 전국대회 실적 및 상장 관리=feedback.competition, 다음 달 목표 및 입시 제언=feedback.next_goal, 지도진 종합 피드백=feedback.coach
-규칙: 적힌 글자를 그대로 옮긴다(요약·추측·보정 금지). 비어 있는 칸은 null. 인쇄된 안내 문구(예: "유연성·밸런스·탄력 등 자유 기술")는 값이 아니다. 숫자 칸은 숫자만. 확신이 없는 칸은 읽은 대로 넣고 unreadable 에 칸 이름을 적는다.`
+규칙: 적힌 글자를 그대로 옮긴다(요약·추측·보정 금지). 비어 있는 글자 칸은 "", 점수 칸은 0, 월은 0. 인쇄된 안내 문구(예: "유연성·밸런스·탄력 등 자유 기술")는 값이 아니다. 숫자 칸은 숫자만. 확신이 없는 칸은 읽은 대로 넣고 unreadable 에 칸 이름을 적는다.`
 
 type Img = { media_type: string; data: string }
 async function readGrowthPhoto(images: unknown) {
@@ -380,7 +381,27 @@ async function readGrowthPhoto(images: unknown) {
     if (!block?.text) throw new Error('empty')
     raw = block.text
   }
-  return { ok: true, ai: ai.provider, result: JSON.parse(raw) }
+  return { ok: true, ai: ai.provider, result: tidyGrowth(JSON.parse(raw)) }
+}
+
+/** "" → null, 숫자 글자 → 숫자, 0점 → null (화면은 예전 형식 그대로 받게) */
+function tidyGrowth(r: Record<string, any>) { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const s = (v: unknown): string | null => { const t = typeof v === 'string' ? v.trim() : v == null ? '' : String(v); return t ? t : null }
+  const n = (v: unknown): number | null => { const t = String(v ?? '').replace(/[^\d.]/g, ''); return t && !isNaN(Number(t)) ? Number(t) : null }
+  const sc = (v: unknown): number | null => (typeof v === 'number' && v >= 1 && v <= 5 ? Math.round(v) : null)
+  const obj = (o: unknown, f: (v: unknown) => unknown) => Object.fromEntries(Object.entries((o ?? {}) as Record<string, unknown>).map(([k, v]) => [k, f(v)]))
+  return {
+    month: typeof r.month === 'number' && r.month >= 1 && r.month <= 12 ? r.month : null,
+    student_name: s(r.student_name),
+    profile: obj(r.profile, s),
+    inbody: (Array.isArray(r.inbody) ? r.inbody : []).map((x: Record<string, unknown>) => ({
+      date: s(x.date), height: n(x.height), weight: n(x.weight), muscle: n(x.muscle), fat: n(x.fat), fitness_note: s(x.fitness_note), balance_note: s(x.balance_note)
+    })).filter((x: Record<string, unknown>) => Object.values(x).some((v) => v != null)),
+    scores: obj(r.scores, sc),
+    injury: s(r.injury),
+    feedback: obj(r.feedback, s),
+    unreadable: Array.isArray(r.unreadable) ? r.unreadable.filter((x: unknown) => typeof x === 'string') : []
+  }
 }
 
 /* ---------------- 2) 반영 ---------------- */
