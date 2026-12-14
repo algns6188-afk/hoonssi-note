@@ -39,6 +39,7 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
   const [names, setNames] = useState<Record<string, string>>({})
   const [filter, setFilter] = useKeep<'all' | Scope>('todo-filter', 'all')
   const [showDone, setShowDone] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)   // 지금 고치는 할 일 id
   const [ticked, setTicked] = useState<Set<string>>(new Set())   // 체크만 해 둔 것 → [완료] 눌러야 완료로 넘어감
   const [err, setErr] = useState<string | null>(null)
 
@@ -76,17 +77,6 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
     setItems((xs) => xs?.filter((x) => x.id !== t.id) ?? null)
     await supabase.from('dojang_todos').delete().eq('id', t.id)
   }
-  const rename = (t: Todo): void => {
-    const v = window.prompt('내용 고치기', t.title)
-    if (v != null && v.trim() && v.trim() !== t.title) void upd(t, { title: v.trim() })
-  }
-  const setDue = (t: Todo): void => {
-    const v = window.prompt('기한 (예: 2026-12-24, 지우려면 비우기)', t.due ?? '')
-    if (v == null) return
-    const s = v.trim()
-    if (s && !/^\d{4}-\d{2}-\d{2}$/.test(s)) return alert('2026-12-24 처럼 적어 주세요.')
-    void upd(t, { due: s || null })
-  }
   const scopeChip = (t: Todo): JSX.Element => t.owner
     ? <span className="chip todo-mine">🙋 {t.owner === member.user_id ? '나' : names[t.owner] ?? '개인'}</span>
     : <span className="chip todo-shared">🏫 공통</span>
@@ -120,24 +110,30 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
           )}
           <ul className="todo-list">
             {open.map((t) => (
+              editing === t.id ? (
+                <li key={t.id} className="editing">
+                  <EditForm t={t} me={member.user_id} onCancel={() => setEditing(null)} onSave={async (patch) => { await upd(t, patch); setEditing(null) }} />
+                </li>
+              ) : (
               <li key={t.id} className={`${t.pinned ? 'pinned' : ''} ${ticked.has(t.id) ? 'ticked' : ''}`}>
                 <input type="checkbox" checked={ticked.has(t.id)} aria-label="체크"
                   onChange={() => { const n = new Set(ticked); n.has(t.id) ? n.delete(t.id) : n.add(t.id); setTicked(n) }} />
                 <button className={`star ${t.pinned ? 'on' : ''}`} title={t.pinned ? '중요 표시 끄기' : '중요 (맨 위로)'} onClick={() => upd(t, { pinned: !t.pinned })}>{t.pinned ? '★' : '☆'}</button>
                 <div className="grow">
-                  <span className="todo-title" onClick={() => rename(t)}>{t.title}</span>
+                  <span className="todo-title" onClick={() => setEditing(t.id)}>{t.title}</span>
                   <div className="todo-meta">
                     {scopeChip(t)}
-                    {t.due && <span className={`chip due ${dday(t.due).cls}`} onClick={() => setDue(t)}>{dday(t.due).t}</span>}
+                    {t.due && <span className={`chip due ${dday(t.due).cls}`}>{dday(t.due).t}</span>}
                     {t.source === 'ai' && <span className="chip">✨ AI</span>}
                     <span className="muted tiny">{when(t.created_at)}{t.created_by && t.created_by !== member.user_id && names[t.created_by] ? ` · ${names[t.created_by]}` : ''}</span>
                   </div>
                 </div>
                 <div className="todo-actions">
-                  {!t.due && <button className="ghost small-btn" title="기한" onClick={() => setDue(t)}>📅</button>}
-                  <button className="ghost small-btn danger" title="지우기" onClick={() => del(t)}>✕</button>
+                  <button className="act-btn" onClick={() => setEditing(t.id)}>✏️ 수정</button>
+                  <button className="act-btn danger" onClick={() => del(t)}>🗑 삭제</button>
                 </div>
               </li>
+              )
             ))}
           </ul>
           {done.length > 0 && (
@@ -168,7 +164,7 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
           <h3>📝 메모 <span className="muted small">{memos.length}개</span></h3>
           {memos.length === 0 && <p className="muted small">메모가 없어요.</p>}
           <div className="memo-list">
-            {memos.map((m) => <MemoCard key={m.id} m={m} chip={scopeChip(m)} onPin={() => upd(m, { pinned: !m.pinned })} onDel={() => del(m)} />)}
+            {memos.map((m) => <MemoCard key={m.id} m={m} me={member.user_id} chip={scopeChip(m)} onPin={() => upd(m, { pinned: !m.pinned })} onDel={() => del(m)} onSave={(patch) => upd(m, patch)} />)}
           </div>
         </section>
       </div>
@@ -176,19 +172,67 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
   )
 }
 
-function MemoCard({ m, chip, onPin, onDel }: { m: Todo; chip: JSX.Element; onPin(): void; onDel(): void }): JSX.Element {
+function MemoCard({ m, me, chip, onPin, onDel, onSave }: { m: Todo; me: string; chip: JSX.Element; onPin(): void; onDel(): void; onSave(patch: Partial<Todo>): Promise<void> }): JSX.Element {
   const [open, setOpen] = useState(false)
+  const [edit, setEdit] = useState(false)
   const long = m.body.length > 160 || m.body.split('\n').length > 5
+  if (edit) return <div className="memo-item editing"><EditForm t={m} me={me} onCancel={() => setEdit(false)} onSave={async (p) => { await onSave(p); setEdit(false) }} /></div>
   return (
     <div className={`memo-item ${m.pinned ? 'pinned' : ''}`}>
       <div className="row">
         <button className={`star ${m.pinned ? 'on' : ''}`} title={m.pinned ? '중요 표시 끄기' : '중요 (맨 위로)'} onClick={onPin}>{m.pinned ? '★' : '☆'}</button>
-        <b className="grow">{m.title}</b>
-        <button className="ghost small-btn danger" onClick={onDel}>✕</button>
+        <b className="grow" onClick={() => setEdit(true)}>{m.title}</b>
+        <button className="act-btn" onClick={() => setEdit(true)}>✏️ 수정</button>
+        <button className="act-btn danger" onClick={onDel}>🗑 삭제</button>
       </div>
       {m.body && <div className={`memo-body ${long && !open ? 'clip' : ''}`}>{m.body}</div>}
       {long && <button className="ghost small-btn" onClick={() => setOpen(!open)}>{open ? '접기' : '더 보기'}</button>}
       <div className="todo-meta">{chip}{m.source === 'ai' && <span className="chip">✨ AI 요약</span>}<span className="muted tiny">{when(m.created_at)}</span></div>
+    </div>
+  )
+}
+
+/* ---------------- 고치기 (할 일·메모 공통) ---------------- */
+
+function EditForm({ t, me, onSave, onCancel }: { t: Todo; me: string; onSave(patch: Partial<Todo>): Promise<void>; onCancel(): void }): JSX.Element {
+  const [title, setTitle] = useState(t.title)
+  const [body, setBody] = useState(t.body)
+  const [due, setDue] = useState(t.due ?? '')
+  const [mine, setMine] = useState(!!t.owner)
+  const [busy, setBusy] = useState(false)
+  const canScope = !t.owner || t.owner === me   // 남의 개인 할 일은 범위를 못 바꿈
+  const save = async (): Promise<void> => {
+    if (!title.trim()) return
+    setBusy(true)
+    await onSave({
+      title: title.trim(), ...(t.kind === 'memo' ? { body } : { due: due || null }),
+      ...(canScope ? { owner: mine ? me : null } : {})
+    })
+    setBusy(false)
+  }
+  return (
+    <div className="edit-form" onKeyDown={(e) => { if (e.key === 'Escape') onCancel() }}>
+      <label>{t.kind === 'memo' ? '제목' : '할 일'}
+        <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && t.kind === 'todo') void save() }} />
+      </label>
+      {t.kind === 'memo'
+        ? <label>내용<textarea rows={Math.min(10, Math.max(3, body.split('\n').length + 1))} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+        : (
+          <label>기한 <span className="muted tiny">(없으면 비워 두세요)</span>
+            <div className="row"><input type="date" value={due} onChange={(e) => setDue(e.target.value)} />{due && <button className="ghost small-btn" onClick={() => setDue('')}>기한 지우기</button>}</div>
+          </label>
+        )}
+      {canScope && (
+        <div className="seg">
+          <button className={!mine ? 'on' : ''} onClick={() => setMine(false)}>🏫 도장 공통</button>
+          <button className={mine ? 'on' : ''} onClick={() => setMine(true)}>🙋 나만 보기</button>
+        </div>
+      )}
+      <div className="row">
+        <button className="primary grow" disabled={busy || !title.trim()} onClick={save}>{busy ? '저장 중…' : '💾 저장'}</button>
+        <button className="ghost" onClick={onCancel}>취소</button>
+      </div>
     </div>
   )
 }
