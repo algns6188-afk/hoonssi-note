@@ -26,6 +26,7 @@ export function yearHolidays(y: number): Holidays {
   const map: Holidays = new Map()
   const add = (d: string, n: string): void => { map.set(d, [...(map.get(d) ?? []), n]) }
   const fixed: [string, string][] = [['01-01', '신정'], ['03-01', '삼일절'], ['05-05', '어린이날'], ['06-06', '현충일'], ['08-15', '광복절'], ['10-03', '개천절'], ['10-09', '한글날'], ['12-25', '성탄절']]
+  if (y >= 2026) fixed.push(['05-01', '노동절'], ['07-17', '제헌절'])   // 2026년부터 공휴일
   for (const [md, n] of fixed) add(`${y}-${md}`, n)
   const lunar = LUNAR[y]
   let seol: string[] = [], chuseok: string[] = []
@@ -54,6 +55,7 @@ export function yearHolidays(y: number): Holidays {
   // 삼일절·광복절·개천절·한글날(2021~), 부처님오신날·성탄절(2023~): 토·일과 겹치면
   const wk: [string, string, number][] = [[`${y}-03-01`, '삼일절', 2022], [`${y}-08-15`, '광복절', 2021], [`${y}-10-03`, '개천절', 2021], [`${y}-10-09`, '한글날', 2021], [`${y}-12-25`, '성탄절', 2023]]
   if (lunar) wk.push([`${y}-${lunar[1]}`, '부처님오신날', 2023])
+  wk.push([`${y}-05-01`, '노동절', 2026], [`${y}-07-17`, '제헌절', 2026])
   for (const [d, n, since] of wk) {
     if (y < since || (n === '부처님오신날' && d === kid)) continue   // 어린이날과 같은 날이면 위에서 처리
     if (dow(d) === 0 || dow(d) === 6) { const s = next(d); subs.push([s, `대체공휴일(${n})`]); taken.add(s) }
@@ -61,6 +63,8 @@ export function yearHolidays(y: number): Holidays {
   for (const [d, n] of subs) add(d, n)
   return map
 }
+
+const COMPUTED = /설날|추석|부처님|석가|새해|신정|삼일절|어린이날|현충일|광복절|개천절|한글날|크리스마스|성탄|노동절|제헌절/
 
 let extra: { day: string; name: string }[] | null = null
 let extraLoading: Promise<void> | null = null
@@ -81,7 +85,8 @@ export function holidaysBetween(from: string, to: string): Holidays {
     for (const [d, ns] of yearHolidays(y)) if (d >= from && d <= to) out.set(d, ns)
   }
   for (const h of extra ?? []) {
-    if (h.day < from || h.day > to || out.has(h.day)) continue
+    // 앱이 계산하는 공휴일(설·추석 등)은 계산값을 믿고, 서버 표에서는 그 밖의 날(임시공휴일·선거일·새 공휴일)만 받아요
+    if (h.day < from || h.day > to || out.has(h.day) || COMPUTED.test(h.name)) continue
     out.set(h.day, [h.name])
   }
   return out
