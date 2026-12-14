@@ -12,6 +12,7 @@ create table if not exists public.kr_holidays (
 alter table public.kr_holidays enable row level security;
 drop policy if exists kr_holidays_read on public.kr_holidays;
 create policy kr_holidays_read on public.kr_holidays for select using (true);
+grant select on public.kr_holidays to anon, authenticated;
 
 -- 이미 알려진 임시공휴일·선거일
 insert into public.kr_holidays (day, name) values
