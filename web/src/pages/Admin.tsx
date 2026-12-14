@@ -16,6 +16,7 @@ import { downloadBackup, lastBackupDays } from '../backup'
 import { NotifyCard } from '../notifyCard'
 import GrowthBook from './GrowthBook'
 import TodosTab, { useOpenTodoCount } from './Todos'
+import CalendarTab from './Calendar'
 
 type Tab = 'todo' | 'today' | 'students' | 'billing' | 'shuttle' | 'timeline' | 'more'
 const APP_URL = location.origin + location.pathname
@@ -30,6 +31,8 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
   const isAdmin = member.role === 'admin'
   const todoCount = useOpenTodoCount()
   const MORE: ['more' | 'timeline', string][] = [['more', '설정·관리'], ['timeline', '기록(타임라인)']]
+  const [tdv, setTdv] = useKeep<'list' | 'cal'>('admin-tdv', 'list')   // 할 일 > 할 일·메모 / 일정표
+  const TDV: ['list' | 'cal', string][] = [['list', '할 일·메모'], ['cal', '📅 일정']]
   const stv = isAdmin ? stv0 : 'list'
   const STV: [typeof stv0, string][] = [['list', '학생 관리'], ['growth', '입시반 기록부']]
   const [dayKey, setDayKey] = useState(0) // 월별에서 날짜 눌렀을 때 일별 새로 열기
@@ -71,7 +74,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       <header className="m-head">
         <div className="logo">강</div>
         <div className="grow">
-          <div className="m-title">{tab === 'students' && stv === 'growth' ? '입시·성장 기록부' : tab === 'shuttle' && shv === 'areas' ? '운행 구역 표시' : tab === 'today' && att !== 'today' ? (att === 'daily' ? '일별 출석부' : '월별 출석부') : { todo: '할 일 · 메모', today: '오늘 출석', students: '학생 관리', billing: '수납 관리', shuttle: '강철셔틀 · 차량표', timeline: '타임라인', more: '더보기' }[tab]}</div>
+          <div className="m-title">{tab === 'todo' && tdv === 'cal' ? '일정표' : tab === 'students' && stv === 'growth' ? '입시·성장 기록부' : tab === 'shuttle' && shv === 'areas' ? '운행 구역 표시' : tab === 'today' && att !== 'today' ? (att === 'daily' ? '일별 출석부' : '월별 출석부') : { todo: '할 일 · 메모', today: '오늘 출석', students: '학생 관리', billing: '수납 관리', shuttle: '강철셔틀 · 차량표', timeline: '타임라인', more: '더보기' }[tab]}</div>
           <div className="muted small">{member.display_name} · {member.role === 'admin' ? '관리자' : '선생님'}</div>
         </div>
       </header>
@@ -88,7 +91,13 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       {tab === 'today' && att === 'today' && <TodayTab students={students} today={today} absent={absent} onKiosk={() => setKiosk(true)} />}
       {tab === 'today' && att === 'daily' && <DailyBook key={dayKey} students={students} initialDate={openDay ?? undefined} />}
       {tab === 'today' && att === 'monthly' && <MonthlyBook students={students} onOpenDay={(d) => { setOpenDay(d); setDayKey(dayKey + 1); setAtt('daily') }} />}
-      {tab === 'todo' && <TodosTab member={member} />}
+      {tab === 'todo' && (
+        <div className="att-subtabs">
+          {TDV.map(([id, label]) => <button key={id} className={tdv === id ? 'pill on' : 'pill'} onClick={() => setTdv(id)}>{label}</button>)}
+        </div>
+      )}
+      {tab === 'todo' && tdv === 'list' && <TodosTab member={member} />}
+      {tab === 'todo' && tdv === 'cal' && <CalendarTab students={students} member={member} />}
       {tab === 'students' && isAdmin && (
         <div className="att-subtabs">
           {STV.map(([id, label]) => <button key={id} className={stv === id ? 'pill on' : 'pill'} onClick={() => setStv(id)}>{label}</button>)}
@@ -131,6 +140,11 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
             {id === 'students' && tab === 'students' && isAdmin && (
               <div className="subnav">
                 {STV.map(([k, l]) => <button key={k} className={stv === k ? 'on' : ''} onClick={() => setStv(k)}>{l}</button>)}
+              </div>
+            )}
+            {id === 'todo' && tab === 'todo' && (
+              <div className="subnav">
+                {TDV.map(([k, l]) => <button key={k} className={tdv === k ? 'on' : ''} onClick={() => setTdv(k)}>{l}</button>)}
               </div>
             )}
             {id === 'more' && (tab === 'more' || tab === 'timeline') && (
