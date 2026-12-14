@@ -4,6 +4,7 @@ import { supabase, errText, type Member, type Student } from '../supabase'
 import DepositMatch from './DepositMatch'
 import BillingTable, { CardCancelButton, daysSincePaid, needsReceipt, ReceiptSheet, type Inv } from './BillingTable'
 import type { StudentFull } from './StudentForm'
+import { familySearch, useFamilies } from '../family'
 import { copyText, itemLabel, periodLabel, shiftPeriod, thisPeriod, won, type FeeItem, type Invoice } from '../billing'
 const NOTI_URL = 'https://gqgeduyjicntceotatku.supabase.co/functions/v1/easypay?a=noti'
 
@@ -57,6 +58,8 @@ export default function BillingTab({ students, member }: { students: Student[]; 
   }, [load])
 
   const nameOf = (id: string): string => studs.find((s) => s.id === id)?.name ?? '(삭제된 학생)'
+  const fam = useFamilies(studs)
+  const found = useMemo(() => familySearch(q, studs, fam), [q, studs, fam])   // 이름·보호자로 찾은 학생 + 형제자매
   const inPeriod = (i: Invoice): boolean => (i.period ? i.period === period : kstMonth(i.created_at) === period)
   const monthList = invoices.filter((i) => inPeriod(i) && i.status !== 'canceled')
   const sum = (xs: Invoice[], f: (i: Invoice) => number): number => xs.reduce((s, i) => s + f(i), 0)
@@ -68,7 +71,7 @@ export default function BillingTab({ students, member }: { students: Student[]; 
   const list = invoices
     .filter(inPeriod)
     .filter((i) => (filter === 'open' ? i.status === 'unpaid' || i.status === 'reported' : filter === 'all' ? true : i.status === filter))
-    .filter((i) => !q || nameOf(i.student_id).includes(q) || i.item_name.includes(q))
+    .filter((i) => !q || found.direct.has(i.student_id) || found.sib.has(i.student_id) || i.item_name.includes(q))
 
   const confirm = async (i: Invoice): Promise<void> => {
     // 학부모가 "지역화폐(방문결제)"를 고른 건 → 단말기 결제로 기록
@@ -156,7 +159,7 @@ export default function BillingTab({ students, member }: { students: Student[]; 
       {view === 'table' ? (
         <BillingTable invoices={invoices} period={period} students={students as StudentFull[]} items={items} member={member} />
       ) : (<>
-      <input className="search" placeholder="학생 이름·항목 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search" placeholder="학생·보호자 이름, 항목 검색 (형제자매도 함께)" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="pills">
         {([['open', '미납·확인대기'], ['reported', '확인 대기'], ['paid', '납부'], ['all', '전체']] as const).map(([id, label]) => (
           <button key={id} className={filter === id ? 'pill on' : 'pill'} onClick={() => setFilter(id)}>{label}</button>
@@ -169,7 +172,7 @@ export default function BillingTab({ students, member }: { students: Student[]; 
           {list.map((i) => (
             <li key={i.id}>
               <button className="row-btn" onClick={() => setDetail(i)}>
-                <span className="grow"><b>{nameOf(i.student_id)}</b> <span className="muted small">{itemLabel(i.item_name, i.period)}</span></span>
+                <span className="grow"><b>{nameOf(i.student_id)}</b>{q && found.sib.has(i.student_id) && <span className="sib-tag">👫 형제</span>} <span className="muted small">{itemLabel(i.item_name, i.period)}</span></span>
                 <b>{won(i.amount)}</b>
                 <span className={`chip ${STATUS[i.status][1]}`}>{STATUS[i.status][0]}</span>
               </button>

@@ -3,6 +3,7 @@ import { useKeep } from '../keep'
 import { supabase, errText, type Member } from '../supabase'
 import { isTuition, itemLabel, periodLabel, won, type FeeItem, type Invoice } from '../billing'
 import type { StudentFull } from './StudentForm'
+import { familySearch, useFamilies } from '../family'
 
 /** v9 컬럼까지 포함한 청구서 */
 export type Inv = Invoice & {
@@ -60,6 +61,8 @@ export default function BillingTable({ invoices, period, students, items, member
   }, [])
 
   const stu = useMemo(() => new Map(students.map((s) => [s.id, s])), [students])
+  const fam = useFamilies(students)
+  const found = useMemo(() => familySearch(q, students, fam), [q, students, fam])   // 이름·보호자로 찾은 학생 + 형제자매
   const parentOf = (sid: string): Contact | undefined => contacts.find((c) => c.student_id === sid)
   const isBase = (i: Inv): boolean => items.find((f) => f.name === i.item_name)?.monthly ?? i.item_name === '수련비'
   const inPeriod = (i: Inv): boolean => (i.period ? i.period === period : kstDate(i.created_at).slice(0, 7) === period)
@@ -103,9 +106,7 @@ export default function BillingTable({ invoices, period, students, items, member
     })
     .filter((i) => {
       if (!q) return true
-      const s = stu.get(i.student_id)
-      const p = contacts.filter((c) => c.student_id === i.student_id).map((c) => c.name + c.phone).join(' ')
-      return (s?.name ?? '').includes(q) || p.includes(q) || i.item_name.includes(q)
+      return found.direct.has(i.student_id) || found.sib.has(i.student_id) || i.item_name.includes(q)
     })
     .sort((a, b) => {
       const sa = stu.get(a.student_id), sb = stu.get(b.student_id)
@@ -228,7 +229,7 @@ export default function BillingTable({ invoices, period, students, items, member
           {sessions.map((n) => <option key={n} value={String(n)}>{n}부</option>)}
           <option value="none">미지정</option>
         </select>
-        <input className="bt-search" placeholder="원생·부모 이름, 전화번호" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="bt-search" placeholder="원생·부모 이름, 전화번호 (형제자매도 함께)" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       <div className="bt-actions">
@@ -268,7 +269,7 @@ export default function BillingTable({ invoices, period, students, items, member
                   <td><input type="checkbox" checked={sel.has(i.id)} onChange={() => toggle(i.id)} /></td>
                   <td>{n + 1}</td>
                   <td>{s?.student_no || s?.code || ''}</td>
-                  <td className="bt-name">{s?.name ?? '(삭제된 학생)'}</td>
+                  <td className="bt-name">{s?.name ?? '(삭제된 학생)'}{q && found.sib.has(i.student_id) && <span className="sib-tag" title="검색한 학생의 형제자매">👫 형제</span>}</td>
                   <td>{[s?.session_no ? `${s.session_no}부` : '', s?.class_name].filter(Boolean).join(' ')}</td>
                   <td title={p?.phone}>{p ? `${p.name || p.relation}` : ''}<div className="muted tiny">{p?.phone}</div></td>
                   <td>{isBase(i) ? '기본' : '기타'}</td>
