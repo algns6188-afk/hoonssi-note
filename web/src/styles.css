@@ -1043,3 +1043,8 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
   .cal-cell { min-height: 52px; gap: 3px; }
   .lg.imp { background: #ef4444; } .lg.event { background: #60a5fa; } .lg.mine { background: #a78bfa; } .lg.birthday { background: #f472b6; } .lg.todo { background: #94a3b8; }
 }
+
+/* 학생 검색: 보호자로 찾은 이유 · 형제자매 */
+.hit-why { color: #1d4ed8; font-weight: 600; }
+.sib-line { color: #7c3aed; }
+.sib-line.hit { font-weight: 700; }

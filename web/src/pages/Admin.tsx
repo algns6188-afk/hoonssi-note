@@ -254,6 +254,7 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
   const [showInactive, setShowInactive] = useState(false)
   const [editing, setEditing] = useState<Student | 'new' | null>(null)
   const all = students as StudentFull[]
+  const fam = useFamilies(all)
   const base0 = all.filter((s) => showInactive || s.active)
   // 부·학년 필터 (세션 버튼과 함께 겹쳐서 적용)
   const gradeOf = (s: StudentFull): string => (s.grade ?? '').replace(/\s/g, '') || '미입력'
@@ -263,11 +264,31 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
     .filter((s) => group === '전체' || (s.group_name || '미지정') === group)
     .filter((s) => grade === '전체' || gradeOf(s) === grade)
   const sessions = ['전체', ...[1, 2, 3, 4, 5, 6].filter((n) => base.some((s) => s.session_no === n)).map((n) => `${n}부`), ...(base.some((s) => !s.session_no) ? ['미지정'] : []), '차량', '국기원']
-  const list = base
+  const qq = q.trim(), ql = qq.toLowerCase(), qDigits = qq.replace(/\D/g, '')
+  // 검색: 학생 정보 + 보호자 이름·전화번호·관계 + 입금자명
+  const why = (s: StudentFull): string | null => {
+    if (!qq) return ''
+    if ([s.name, s.code, s.group_name, s.school, s.grade, s.class_name, s.address].some((x) => x?.toLowerCase().includes(ql))) return ''
+    const c = (fam.contacts.get(s.id) ?? []).find((c) => (c.name && c.name.toLowerCase().includes(ql)) || (qDigits.length >= 4 && c.phone.replace(/\D/g, '').includes(qDigits)) || (c.relation && c.relation === qq))
+    if (c) return `보호자 ${[c.name, c.relation && `(${c.relation})`].filter(Boolean).join(' ') || c.phone}`
+    const p = (fam.payers.get(s.id) ?? []).find((n) => n.toLowerCase().includes(ql))
+    if (p) return `입금자명 ${p}`
+    if (s.phone && qDigits.length >= 4 && s.phone.replace(/\D/g, '').includes(qDigits)) return ''
+    return null
+  }
+  const direct = base
     .filter((s) =>
       session === '전체' ? true : session === '미지정' ? !s.session_no : session === '차량' ? s.shuttle_use : session === '국기원' ? !!s.temp_class : s.session_no === Number(session[0]))
-    .filter((s) => !q || [s.name, s.code, s.group_name, s.school, s.grade, s.class_name, s.address].some((x) => x?.includes(q)))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+    .filter((s) => why(s) !== null)
+  // 형제자매도 함께 (검색했을 때)
+  const shown = new Set(direct.map((s) => s.id))
+  const extra: StudentFull[] = []
+  if (qq) for (const s of direct) for (const sid of fam.sibs.get(s.id) ?? []) {
+    const sib = base0.find((x) => x.id === sid)
+    if (sib && !shown.has(sid)) { shown.add(sid); extra.push(sib) }
+  }
+  const list = [...direct, ...extra].sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+  const nameOf = (id: string): string => all.find((x) => x.id === id)?.name ?? ''
 
   return (
     <div className="page">
@@ -275,7 +296,7 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
         <button className="primary grow" onClick={() => setEditing('new')}>+ 학생 등록</button>
         <span className="muted small">재원 {all.filter((s) => s.active).length}명</span>
       </div>
-      <input className="search" placeholder="이름·출석번호·학교·학년·주소 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search" placeholder="학생·보호자 이름, 전화번호, 학교, 입금자명 검색" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="filter-row">
       <span className="filter-label">수업 시간</span>
       <div className="pills">
@@ -325,6 +346,10 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
                 {s.temp_class && <span className="chip accent">{s.temp_class}</span>}
                 {s.shuttle_use && <span title="차량 이용"> 🚐</span>}
                 <br /><span className="muted small">{studentLine(s) || s.group_name || '정보 없음'}</span>
+                {qq && why(s) ? <><br /><span className="small hit-why">🔎 {why(s)}</span></> : null}
+                {(fam.sibs.get(s.id)?.length ?? 0) > 0 && (
+                  <><br /><span className={`small sib-line ${qq && !direct.includes(s) ? 'hit' : ''}`}>👫 형제자매: {fam.sibs.get(s.id)!.map(nameOf).filter(Boolean).join(', ')}</span></>
+                )}
               </span>
               <span className="code-chip">{s.code}</span>
             </button>
@@ -342,6 +367,41 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
       )}
     </div>
   )
+}
+
+/** 형제자매 묶기: 보호자 전화번호가 같거나, 같은 학부모 계정에 연결됐거나, 같은 입금자명으로 기억된 학생끼리 */
+function useFamilies(all: StudentFull[]): { contacts: Map<string, { name: string; phone: string; relation: string }[]>; payers: Map<string, string[]>; sibs: Map<string, string[]> } {
+  const [raw, setRaw] = useState<{ c: { student_id: string; name: string; phone: string; relation: string }[]; p: { student_id: string; name: string }[]; g: { student_id: string; user_id: string }[] }>({ c: [], p: [], g: [] })
+  const ids = all.map((s) => s.id).join(',')
+  useEffect(() => {
+    Promise.all([
+      supabase.from('student_contacts').select('student_id,name,phone,relation').order('sort'),
+      supabase.from('payer_names').select('student_id,name'),
+      supabase.from('guardians').select('student_id,user_id')
+    ]).then(([c, p, g]) => setRaw({ c: (c.data as never[]) ?? [], p: (p.data as never[]) ?? [], g: (g.data as never[]) ?? [] }))
+  }, [ids])
+  return useMemo(() => {
+    const contacts = new Map<string, { name: string; phone: string; relation: string }[]>()
+    for (const c of raw.c) contacts.set(c.student_id, [...(contacts.get(c.student_id) ?? []), c])
+    const payers = new Map<string, string[]>()
+    for (const p of raw.p) payers.set(p.student_id, [...(payers.get(p.student_id) ?? []), p.name])
+    // 같은 키를 가진 학생끼리 묶기 (union-find)
+    const parent = new Map<string, string>()
+    const find = (x: string): string => { while (parent.get(x) && parent.get(x) !== x) x = parent.get(x)!; return x }
+    const join = (a: string, b: string): void => { const ra = find(a), rb = find(b); if (ra !== rb) parent.set(rb, ra) }
+    const byKey = new Map<string, string>()
+    const link = (key: string, sid: string): void => { const o = byKey.get(key); if (o) join(o, sid); else byKey.set(key, sid) }
+    const known = new Set(all.map((s) => s.id))
+    for (const c of raw.c) { const d = c.phone.replace(/\D/g, ''); if (d.length >= 10 && known.has(c.student_id)) link('p' + d, c.student_id) }
+    for (const g of raw.g) if (known.has(g.student_id)) link('g' + g.user_id, g.student_id)
+    // 학생 정보의 '형제자매' 메모에 다른 학생 이름(3글자 이상)이 적혀 있으면
+    for (const s of all) if (s.siblings_note) for (const o of all) if (o.id !== s.id && o.name.length >= 3 && s.siblings_note.includes(o.name)) join(s.id, o.id)
+    const groups = new Map<string, string[]>()
+    for (const id of known) { const r = find(id); groups.set(r, [...(groups.get(r) ?? []), id]) }
+    const sibs = new Map<string, string[]>()
+    for (const g of groups.values()) if (g.length > 1) for (const id of g) sibs.set(id, g.filter((x) => x !== id))
+    return { contacts, payers, sibs }
+  }, [raw, all])
 }
 
 /** 부 순서: 유치부 → 초등부 → 중고등 → 입시반 → 선수단 → 일반부 → 그 외 */
