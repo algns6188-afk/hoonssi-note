@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, errText, type Member, type Student } from '../supabase'
 import { useKeep } from '../keep'
 import type { StudentFull } from './StudentForm'
+import { holidaysBetween, loadExtraHolidays } from '../holidays'
 
 /* 일정표(달력): 한 달씩 보기 · ⭐ 중요 일정 · 아이들 생일 자동 표시 · 할 일 기한도 함께 */
 
@@ -32,6 +33,8 @@ export default function CalendarTab({ students, member }: { students: Student[];
   const [err, setErr] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
+  const [holReady, setHolReady] = useState(0)
+  useEffect(() => { loadExtraHolidays().then(() => setHolReady(1)) }, [])
   const [filter, setFilter] = useKeep<'all' | 'shared' | 'mine'>('cal-filter', 'all')   // 전체 / 도장 공통만 / 내 것만
 
   // 달력에 보이는 칸: 그 달 1일이 있는 주 일요일 ~ 6주
@@ -77,6 +80,8 @@ export default function CalendarTab({ students, member }: { students: Student[];
     for (const [d, list] of map) map.set(d, list.sort((a, b) => rank(a) - rank(b) || (a.kind === 'event' && b.kind === 'event' ? (a.ev.at_time ?? '99').localeCompare(b.ev.at_time ?? '99') : 0)))
     return map
   }, [events, students, todos, start, end, filter])
+
+  const hols = useMemo(() => holidaysBetween(start, end), [start, end, holReady])   // 공휴일·대체공휴일
 
   if (err === 'v31') return <p className="notice">일정표는 Supabase에서 <b>schema-v31-calendar.sql</b> 을 실행한 뒤 쓸 수 있어요.</p>
   if (err) return <p className="error">{err}</p>
@@ -127,10 +132,12 @@ export default function CalendarTab({ students, member }: { students: Student[];
             {cells.map((d, i) => {
               const items = byDay.get(d) ?? []
               const out = d.slice(0, 7) !== month
+              const hol = hols.get(d)
               return (
-                <button key={d} className={`cal-cell ${out ? 'out' : ''} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''} ${i % 7 === 0 ? 'sun' : i % 7 === 6 ? 'sat' : ''}`}
+                <button key={d} className={`cal-cell ${out ? 'out' : ''} ${hol ? 'hol' : ''} ${d === today ? 'today' : ''} ${d === sel ? 'sel' : ''} ${i % 7 === 0 ? 'sun' : i % 7 === 6 ? 'sat' : ''}`}
                   onClick={() => { setSel(d); setAdding(false); setEditing(null); if (out) setMonth(d.slice(0, 7)) }}>
                   <span className="cal-num">{Number(d.slice(8))}</span>
+                  {hol && <span className="cal-hol" title={hol.join(', ')}>{hol[0].startsWith('대체공휴일') ? '대체휴일' : hol[0]}</span>}
                   {items.slice(0, 3).map((it, k) => (
                     <span key={k} className={`cal-chip ${it.kind} ${it.kind === 'event' && it.ev.important ? 'imp' : ''} ${it.kind === 'event' && it.ev.owner ? 'mine' : ''}`}>{label(it)}</span>
                   ))}
@@ -140,7 +147,7 @@ export default function CalendarTab({ students, member }: { students: Student[];
             })}
           </div>
           <div className="cal-legend muted tiny">
-            <span><i className="lg imp" />⭐ 중요</span><span><i className="lg event" />공통 일정</span><span><i className="lg mine" />나만</span>
+            <span><i className="lg hol" />공휴일</span><span><i className="lg imp" />⭐ 중요</span><span><i className="lg event" />공통 일정</span><span><i className="lg mine" />나만</span>
             <span><i className="lg birthday" />🎂 생일</span><span><i className="lg todo" />📋 할 일 기한</span>
           </div>
         </section>
@@ -158,6 +165,7 @@ export default function CalendarTab({ students, member }: { students: Student[];
                 setAdding(false); await load()
               }} />
           )}
+          {hols.get(sel) && <div className="cal-hol-row">🇰🇷 {hols.get(sel)!.join(' · ')} <span className="muted tiny">(공휴일)</span></div>}
           {dayItems.length === 0 && !adding && <p className="muted small">이날은 일정이 없어요.</p>}
           <ul className="cal-list">
             {dayItems.map((it, k) => it.kind === 'event' ? (
@@ -189,7 +197,7 @@ export default function CalendarTab({ students, member }: { students: Student[];
               <li key={k} className="todo"><span className="cal-ico">📋</span><div className="grow">{it.title} <span className="muted small">· 할 일 기한{it.mine ? ' (나만)' : ''}</span></div></li>
             ))}
           </ul>
-          <p className="muted tiny">🎂 생일은 학생 정보의 생년월일로 자동 표시돼요. 📋 할 일은 기한이 있는 것만 보여요.</p>
+          <p className="muted tiny">🇰🇷 공휴일·대체공휴일은 자동으로 표시되고, 임시공휴일·선거일도 서버가 매일 확인해 채워요. 🎂 생일은 학생 정보의 생년월일로 자동 표시돼요. 📋 할 일은 기한이 있는 것만 보여요.</p>
         </section>
       </div>
     </div>
