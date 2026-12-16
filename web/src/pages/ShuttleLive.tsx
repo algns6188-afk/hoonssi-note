@@ -896,53 +896,78 @@ const dayOfDateLocal = (d: string): string => '일월화수목금토'[new Date(d
 
 type DrawMode = { kind: 'ok' | 'no'; shape: 'line' | 'area' }
 const MODE_LABEL = (m: DrawMode): string => `${m.kind === 'ok' ? '갈 수 있는' : '못 가는'} ${m.shape === 'line' ? '길' : '동네'}`
+const mid = (a: LL, b: LL): LL => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
 
 export function AreaEditor({ data, place, orgId, onSaved, big }: { data: ShuttleData; place: Place | null; orgId: string; onSaved(): Promise<void>; big?: boolean }): JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const map = useMapAdapter(box, place?.lat != null && place.lng != null ? [place.lat, place.lng] : [37.318, 126.835], 16)
   const [mode, setMode] = useState<DrawMode | null>(null)
-  const [pts, setPts] = useState<LL[]>([])
+  const [editId, setEditId] = useState<string | null>(null)       // 수정 중인 구역 (없으면 새로 그리기)
+  const [pts, setPtsRaw] = useState<LL[]>([])
+  const [hist, setHist] = useState<LL[][]>([])                     // 되돌리기
   const [name, setName] = useState('')
   const [showParents, setShowParents] = useState(true)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [find, setFind] = useState('')
+  const [findMsg, setFindMsg] = useState<string | null>(null)
   const modeRef = useRef<DrawMode | null>(null)
   modeRef.current = mode
+  const ptsRef = useRef<LL[]>([])
+  ptsRef.current = pts
+  const setPts = (next: LL[]): void => { setHist((h) => [...h.slice(-49), ptsRef.current]); setPtsRaw(next) }
 
   // 지도 누르면 점 추가 (그리는 중일 때만)
   useEffect(() => {
     if (!map) return
-    map.onClick((a, b) => { if (modeRef.current) setPts((p) => [...p, [a, b]]) })
+    map.onClick((a, b) => { if (modeRef.current) { setHist((h) => [...h.slice(-49), ptsRef.current]); setPtsRaw((p) => [...p, [a, b]]) } })
   }, [map])
 
-  // 저장된 구역 + 정류장 이름표(참고용)
+  // 저장된 구역(수정 중인 건 빼고) + 정류장 이름표(참고용)
   useEffect(() => {
     if (!map) return
-    const made = data.areas.flatMap((a) => drawArea(map, a))
+    const made = data.areas.filter((a) => a.id !== editId).flatMap((a) => drawArea(map, a))
     for (const st of data.stops) {
       if (st.lat == null || st.lng == null) continue
       made.push(map.marker([st.lat, st.lng], `<div class="map-stop small"><span class="num">●</span><span class="nm">${st.name.replace(/[<>&]/g, '')}</span></div>`, 26, st.name, 100, [13, 13]))
     }
     if (place?.lat != null && place.lng != null) made.push(map.marker([place.lat, place.lng], pinHtml('🥋', 'dojang'), 26, place.name, 150))
     return () => made.forEach((x) => x.remove())
-  }, [map, data.areas, data.stops, place])
+  }, [map, data.areas, data.stops, place, editId])
 
-  // 그리는 중인 모양
+  // 그리는 중인 모양 + 점(끌어서 옮기기 / 눌러서 지우기) + 사이 점(＋ 눌러서 추가)
   useEffect(() => {
     if (!map || !mode) return
-    const made = pts.length >= 2 ? drawArea(map, { id: 'draft', name: '', kind: mode.kind, shape: mode.shape, points: pts, show_parents: true }) : []
-    pts.forEach((p) => made.push(map.marker(p, '<div class="map-vertex"></div>', 12, '', 900)))
+    const made: { remove(): void }[] = pts.length >= 2 ? drawArea(map, { id: 'draft', name: '', kind: mode.kind, shape: mode.shape, points: pts, show_parents: true }) : []
+    pts.forEach((p, i) => made.push(map.handle(p, `<div class="map-vertex big ${i === 0 ? 'first' : ''}"><span>${i + 1}</span></div>`, 30, {
+      onMove: (ll) => setPts(ptsRef.current.map((q, k) => (k === i ? ll : q))),
+      onTap: () => setPts(ptsRef.current.filter((_, k) => k !== i))
+    })))
+    const segs = pts.map((p, i) => [p, pts[i + 1]] as const).filter(([, q]) => q) as [LL, LL][]
+    if (mode.shape === 'area' && pts.length >= 3) segs.push([pts[pts.length - 1], pts[0]])
+    segs.forEach(([p, q], i) => made.push(map.handle(mid(p, q), '<div class="map-mid">＋</div>', 22, {
+      z: 800,
+      onTap: () => { const c = [...ptsRef.current]; c.splice(i + 1, 0, mid(p, q)); setPts(c) }
+    })))
     return () => made.forEach((x) => x.remove())
   }, [map, pts, mode])
 
-  const start = (m: DrawMode): void => { setMode(m); setPts([]); setName(''); setErr(null) }
-  const cancel = (): void => { setMode(null); setPts([]) }
+  const start = (m: DrawMode, a?: Area): void => {
+    setMode(m); setEditId(a?.id ?? null); setPtsRaw(a ? [...a.points] : []); setHist([])
+    setName(a?.name ?? ''); setShowParents(a?.show_parents ?? true); setErr(null)
+    if (a && map) map.fit(a.points)
+  }
+  const cancel = (): void => { setMode(null); setEditId(null); setPtsRaw([]); setHist([]) }
+  const undo = (): void => { if (!hist.length) return; setPtsRaw(hist[hist.length - 1]); setHist(hist.slice(0, -1)) }
   const save = async (): Promise<void> => {
     if (!mode) return
     const need = mode.shape === 'line' ? 2 : 3
     if (pts.length < need) return setErr(`점을 ${need}개 이상 찍어 주세요.`)
     setBusy(true); setErr(null)
-    const { error } = await supabase.from('shuttle_areas').insert({ org_id: orgId, name: name.trim() || MODE_LABEL(mode), kind: mode.kind, shape: mode.shape, points: pts, show_parents: showParents })
+    const row = { name: name.trim() || MODE_LABEL(mode), kind: mode.kind, shape: mode.shape, points: pts, show_parents: showParents }
+    const { error } = editId
+      ? await supabase.from('shuttle_areas').update(row).eq('id', editId)
+      : await supabase.from('shuttle_areas').insert({ org_id: orgId, ...row })
     setBusy(false)
     if (error) return setErr('저장 실패: ' + errText(error))
     cancel()
@@ -951,35 +976,65 @@ export function AreaEditor({ data, place, orgId, onSaved, big }: { data: Shuttle
   const remove = async (a: Area): Promise<void> => {
     if (!window.confirm(`"${a.name}" 표시를 지울까요?`)) return
     await supabase.from('shuttle_areas').delete().eq('id', a.id)
+    if (editId === a.id) cancel()
     await onSaved()
   }
-  const toggleParents = async (a: Area): Promise<void> => {
-    await supabase.from('shuttle_areas').update({ show_parents: !a.show_parents }).eq('id', a.id)
+  const patch = async (a: Area, v: Partial<Area>): Promise<void> => {
+    await supabase.from('shuttle_areas').update(v).eq('id', a.id)
     await onSaved()
   }
+  const search = async (): Promise<void> => {
+    const q = find.trim(); if (!q || !map) return
+    setFindMsg('찾는 중…')
+    const r = await geocode(/[시군구]\s/.test(q) ? q : `경기도 안산시 ${q}`)
+    const r2 = r && r !== 'unavailable' ? r : await geocode(q)
+    if (r2 === 'unavailable') return setFindMsg('지금은 주소 찾기를 쓸 수 없어요. 지도를 직접 움직여 주세요.')
+    if (!r2) return setFindMsg('못 찾았어요. 도로명이나 동 이름으로 다시 넣어 보세요.')
+    map.setView(r2, 17); setFindMsg(null)
+  }
+  const allPts = data.areas.flatMap((a) => a.points)
 
   return (
     <div className="form area-editor">
+      <div className="area-find">
+        <input placeholder="🔍 동네·주소로 이동 (예: 원곡동)" value={find} onChange={(e) => setFind(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && search()} />
+        <button className="ghost small-btn" onClick={search}>이동</button>
+      </div>
+      {findMsg && <p className="muted tiny">{findMsg}</p>}
       {!mode ? (
         <>
-          <p className="muted small">그릴 종류를 고르고 지도를 콕콕 눌러 점을 찍으세요. <b>길</b>은 선으로, <b>동네</b>는 둘러싸는 모양으로 그려요.</p>
+          <p className="muted small">그릴 종류를 고르고 지도를 콕콕 눌러 점을 찍으세요. 다 그린 뒤에도 <b>점을 끌어서 옮기고</b>, 목록의 <b>✏️ 수정</b>으로 언제든 고칠 수 있어요.</p>
           <div className="area-modes">
-            <button className="am ok" onClick={() => start({ kind: 'ok', shape: 'line' })}>🟩 갈 수 있는 길</button>
-            <button className="am no" onClick={() => start({ kind: 'no', shape: 'line' })}>🟥 못 가는 길</button>
-            <button className="am ok" onClick={() => start({ kind: 'ok', shape: 'area' })}>🟩 갈 수 있는 동네</button>
-            <button className="am no" onClick={() => start({ kind: 'no', shape: 'area' })}>▨ 못 가는 동네</button>
+            <button className="am ok" onClick={() => start({ kind: 'ok', shape: 'line' })}>🟩 갈 수 있는 길<small>선으로 그리기</small></button>
+            <button className="am no" onClick={() => start({ kind: 'no', shape: 'line' })}>🟥 못 가는 길<small>선으로 그리기</small></button>
+            <button className="am ok" onClick={() => start({ kind: 'ok', shape: 'area' })}>🟩 갈 수 있는 동네<small>둘러싸서 그리기</small></button>
+            <button className="am no" onClick={() => start({ kind: 'no', shape: 'area' })}>▨ 못 가는 동네<small>둘러싸서 그리기</small></button>
           </div>
         </>
       ) : (
         <div className="area-drawing">
-          <b>✏️ {MODE_LABEL(mode)} 그리는 중</b> <span className="muted small">· 점 {pts.length}개 (지도를 눌러 추가)</span>
+          <b>✏️ {editId ? '수정 중' : '새로 그리는 중'}: {MODE_LABEL(mode)}</b>
+          <div className="seg">
+            <button className={mode.kind === 'ok' ? 'on' : ''} onClick={() => setMode({ ...mode, kind: 'ok' })}>🟩 갈 수 있음</button>
+            <button className={mode.kind === 'no' ? 'on' : ''} onClick={() => setMode({ ...mode, kind: 'no' })}>🟥 못 감</button>
+          </div>
+          <div className="seg">
+            <button className={mode.shape === 'line' ? 'on' : ''} onClick={() => setMode({ ...mode, shape: 'line' })}>〰 길 (선)</button>
+            <button className={mode.shape === 'area' ? 'on' : ''} onClick={() => setMode({ ...mode, shape: 'area' })}>⬠ 동네 (영역)</button>
+          </div>
+          <ul className="area-howto tiny">
+            <li><b>지도 누르기</b> → 점 추가 (지금 {pts.length}개)</li>
+            <li><b>점 끌기</b> → 옮기기 · <b>점 누르기</b> → 지우기</li>
+            <li><b>＋ 누르기</b> → 두 점 사이에 점 넣기</li>
+          </ul>
           <input placeholder={`이름 (예: ${mode.kind === 'ok' ? '원곡로 큰길' : '원곡동 다세대 골목'})`} value={name} onChange={(e) => setName(e.target.value)} />
           <label className="check small"><input type="checkbox" checked={showParents} onChange={(e) => setShowParents(e.target.checked)} /><span>학부모 지도에도 보이기</span></label>
           <div className="row">
-            <button className="ghost small-btn" disabled={!pts.length} onClick={() => setPts(pts.slice(0, -1))}>↩ 점 하나 취소</button>
-            <button className="ghost small-btn" onClick={cancel}>그만 그리기</button>
-            <button className="primary small-btn grow" disabled={busy} onClick={save}>✓ 완료하고 저장</button>
+            <button className="ghost small-btn" disabled={!hist.length} onClick={undo}>↩ 되돌리기</button>
+            <button className="ghost small-btn" disabled={!pts.length} onClick={() => { if (window.confirm('찍은 점을 모두 지울까요?')) setPts([]) }}>🧹 다시 찍기</button>
+            <button className="ghost small-btn" onClick={cancel}>취소</button>
           </div>
+          <button className="primary" disabled={busy} onClick={save}>{busy ? '저장 중…' : editId ? '✓ 수정 저장' : '✓ 완료하고 저장'}</button>
         </div>
       )}
       {err && <div className="error">{err}</div>}
@@ -987,15 +1042,17 @@ export function AreaEditor({ data, place, orgId, onSaved, big }: { data: Shuttle
       <div className="rv-legend">
         <span><i className="lg-ok" /> 갈 수 있음</span>
         <span><i className="lg-no" /> 못 감 (빗금)</span>
+        {allPts.length > 0 && <button className="ghost small-btn" onClick={() => map?.fit(allPts)}>🗺 전체 보기</button>}
       </div>
       {data.areas.length > 0 && (
         <ul className="plain area-list">
           {data.areas.map((a) => (
-            <li key={a.id} className="item-row">
-              <span className={`chip ${a.kind === 'ok' ? 'live' : 'danger'}`}>{a.kind === 'ok' ? '갈 수 있음' : '못 감'}</span>
-              <span className="grow"><b>{a.name}</b> <span className="muted tiny">{a.shape === 'line' ? '길' : '동네'}</span></span>
-              <button className="ghost small-btn" title="학부모 지도 표시" onClick={() => toggleParents(a)}>{a.show_parents ? '👪 보임' : '👪 숨김'}</button>
+            <li key={a.id} className={`item-row ${editId === a.id ? 'editing' : ''}`}>
+              <button className={`chip ${a.kind === 'ok' ? 'live' : 'danger'}`} title="눌러서 바꾸기" onClick={() => patch(a, { kind: a.kind === 'ok' ? 'no' : 'ok' })}>{a.kind === 'ok' ? '갈 수 있음' : '못 감'} ⇄</button>
+              <span className="grow" onClick={() => map?.fit(a.points)}><b>{a.name}</b> <span className="muted tiny">{a.shape === 'line' ? '길' : '동네'}</span></span>
+              <button className="ghost small-btn" title="학부모 지도 표시" onClick={() => patch(a, { show_parents: !a.show_parents })}>{a.show_parents ? '👪 보임' : '👪 숨김'}</button>
               <button className="ghost small-btn" onClick={() => map?.fit(a.points)}>보기</button>
+              <button className="ghost small-btn" onClick={() => start({ kind: a.kind, shape: a.shape }, a)}>✏️ 수정</button>
               <button className="ghost small-btn danger" onClick={() => remove(a)}>삭제</button>
             </li>
           ))}

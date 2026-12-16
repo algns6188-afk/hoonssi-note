@@ -1049,3 +1049,16 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 .sib-line { color: #7c3aed; }
 .sib-line.hit { font-weight: 700; }
 .sib-tag { display: inline-block; margin-left: 4px; font-size: 11px; font-weight: 700; color: #7c3aed; background: #f3e8ff; border-radius: 999px; padding: 0 6px; vertical-align: 1px; }
+/* 운행 구역 편집: 끌 수 있는 점 · 사이 점 */
+.map-vertex.big { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border-width: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.3); cursor: grab; }
+.map-vertex.big span { font-size: 11px; font-weight: 800; color: #b45309; }
+.map-vertex.big.first { border-color: #2563eb; } .map-vertex.big.first span { color: #2563eb; }
+.map-mid { width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.9); border: 2px dashed #f0b429; color: #b45309; font-size: 13px; font-weight: 800; line-height: 18px; text-align: center; box-sizing: border-box; cursor: pointer; }
+.am small { display: block; font-size: 11px; font-weight: 500; opacity: .75; margin-top: 2px; }
+.area-find { display: flex; gap: 6px; }
+.area-find input { flex: 1; min-width: 0; }
+.area-howto { margin: 0; padding-left: 18px; color: #7a5a00; line-height: 1.6; }
+.area-list .item-row.editing { background: #fff8e1; border-radius: 8px; }
+.area-list .item-row .grow { cursor: pointer; }
+.area-list button.chip { border: 0; cursor: pointer; }
+.area-drawing > .primary { width: 100%; }
