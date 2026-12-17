@@ -66,8 +66,11 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
   const [done, setDone] = useState<Record<string, string[]>>({})   // 학생별 기록한 달 목록
   const [recs, setRecs] = useState<Rec[] | null>(null)              // 선택한 학생의 모든 달
   const [err, setErr] = useState<string | null>(null)
-
-  const list = all.filter((s) => scope === '전체' ? ['입시반', '선수단'].includes(s.group_name) : s.group_name === scope)
+  const [view, setView] = useKeep<'write' | 'compare' | 'stats'>('gb-view', 'write')   // 개인 기록 / 기간 비교 / 전체 통계
+  const [q, setQ] = useState('')
+  const inScope = (s: StudentFull, sc: string): boolean => sc === '전체' ? ['입시반', '선수단'].includes(s.group_name) : s.group_name === sc
+  // 이름 검색: 검색어가 있으면 입시반·선수단 전체에서 찾음
+  const list = all.filter((s) => (q.trim() ? inScope(s, '전체') && s.name.includes(q.trim()) : inScope(s, scope)))
     .sort((a, b) => a.name.localeCompare(b.name, 'ko'))
   const student = all.find((s) => s.id === sel) ?? null
 
@@ -93,13 +96,24 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
 
   return (
     <div className="page growth">
+      <div className="pills gb-views">
+        {([['write', '📝 개인 기록'], ['compare', '📈 기간 비교'], ['stats', '📊 전체 통계']] as const).map(([k, l]) => (
+          <button key={k} className={view === k ? 'pill on' : 'pill'} onClick={() => setView(k)}>{l}</button>
+        ))}
+      </div>
+      {view === 'stats' ? (
+        <TeamStats students={all} scope={scope} setScope={setScope} onPick={(id) => { setSel(id); setView('compare'); window.scrollTo(0, 0) }} />
+      ) : (
       <div className="gb-layout">
         <aside className="gb-side">
-          <div className="pills">
-            {(['입시반', '선수단', '전체'] as const).map((g) => (
-              <button key={g} className={scope === g ? 'pill on' : 'pill'} onClick={() => setScope(g)}>{g}</button>
-            ))}
-          </div>
+          <input className="search" placeholder="🔍 이름 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+          {!q.trim() && (
+            <div className="pills">
+              {(['입시반', '선수단', '전체'] as const).map((g) => (
+                <button key={g} className={scope === g ? 'pill on' : 'pill'} onClick={() => setScope(g)}>{g}</button>
+              ))}
+            </div>
+          )}
           <div className="muted tiny">{mLabel(month)} 작성 {list.filter((s) => done[s.id]?.includes(month)).length}/{list.length}명</div>
           <ul className="gb-list">
             {list.map((s) => {
@@ -113,12 +127,15 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
                 </li>
               )
             })}
-            {list.length === 0 && <li className="muted small">"{scope}" 학생이 없어요. 학생 관리에서 부를 "{scope}"으로 정해 주세요.</li>}
+            {list.length === 0 && (q.trim() ? <li className="muted small">"{q.trim()}" 이름의 입시반·선수단 학생이 없어요.</li>
+              : <li className="muted small">"{scope}" 학생이 없어요. 학생 관리에서 부를 "{scope}"으로 정해 주세요.</li>)}
           </ul>
         </aside>
 
         <section className="gb-main">
-          {!student ? <p className="muted center">학생을 고르세요.</p> : recs === null ? <p className="muted center">불러오는 중…</p> : (
+          {!student ? <p className="muted center">학생을 고르세요.</p> : recs === null ? <p className="muted center">불러오는 중…</p> : view === 'compare' ? (
+            <StudentCompare recs={recs} name={student.name} />
+          ) : (
             <>
               <RecordForm key={`${student.id}-${month}`} student={student} member={member} month={month} setMonth={setMonth} recs={recs}
                 onSaved={async () => { await loadRecs(); await loadDone() }} />
@@ -127,6 +144,7 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
           )}
         </section>
       </div>
+      )}
     </div>
   )
 }
@@ -441,6 +459,7 @@ function LineChart({ title, months, series, min, max }: {
   const W = 360, H = 170, L = 34, R = 12, T = 14, B = 26
   const x = (i: number): number => L + (months.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (months.length - 1))
   const y = (v: number): number => T + ((hi - v) * (H - T - B)) / (hi - lo || 1)
+  const lab = months.length && months[0].slice(0, 4) !== months[months.length - 1].slice(0, 4) ? mLabelY : mLabel
   const ticks = min === 1 && max === 5 ? [1, 2, 3, 4, 5] : [lo, (lo + hi) / 2, hi].map((v) => Math.round(v * 10) / 10)
   return (
     <div className="gb-chart">
@@ -452,7 +471,7 @@ function LineChart({ title, months, series, min, max }: {
             <text x={L - 6} y={y(t) + 4} textAnchor="end" className="gb-axis">{t}</text>
           </g>
         ))}
-        {months.map((m, i) => <text key={m} x={x(i)} y={H - 8} textAnchor="middle" className="gb-axis">{mLabel(m)}</text>)}
+        {months.map((m, i) => (months.length <= 8 || i % Math.ceil(months.length / 8) === 0 || i === months.length - 1) && <text key={m} x={x(i)} y={H - 8} textAnchor="middle" className="gb-axis">{lab(m)}</text>)}
         {series.map((s) => {
           const pts = s.values.map((v, i) => (v == null ? null : [x(i), y(v), v] as const)).filter((p): p is readonly [number, number, number] => p != null)
           return (
@@ -469,6 +488,244 @@ function LineChart({ title, months, series, min, max }: {
         })}
       </svg>
       {series.length > 1 && <div className="gb-legend">{series.map((s) => <span key={s.label}><i style={{ background: s.color }} />{s.label}</span>)}</div>}
+    </div>
+  )
+}
+
+/* ---------------- 기간 비교 · 전체 통계 ---------------- */
+
+type Preset = '1' | '3' | '6' | '12' | 'all' | 'custom'
+interface Range { preset: Preset; from: string; to: string }
+const PRESETS: [Preset, string][] = [['1', '지난달 대비'], ['3', '3개월'], ['6', '6개월'], ['12', '1년'], ['all', '처음부터'], ['custom', '직접 고르기']]
+
+/** 기간 → 실제 시작·끝 달 (끝은 이번 달, 기록이 그보다 앞서면 마지막 기록 달) */
+function resolveRange(r: Range, months: string[]): { from: string; to: string } {
+  const sorted = [...new Set(months)].sort()
+  if (r.preset === 'custom') return r.from <= r.to ? { from: r.from, to: r.to } : { from: r.to, to: r.from }
+  const now = thisMonth()
+  const to = sorted.filter((m) => m <= now).pop() ?? now
+  if (r.preset === 'all') return { from: sorted[0] ?? to, to }
+  return { from: shiftMonth(to, -Number(r.preset)), to }
+}
+
+/** 기간 고르기 */
+function RangePicker({ range, setRange, resolved }: { range: Range; setRange(r: Range): void; resolved: { from: string; to: string } }): JSX.Element {
+  return (
+    <div className="gb-range">
+      <div className="pills">
+        {PRESETS.map(([k, l]) => (
+          <button key={k} className={range.preset === k ? 'pill on' : 'pill'} onClick={() => setRange({ ...range, preset: k, ...(k === 'custom' ? resolved : {}) })}>{l}</button>
+        ))}
+      </div>
+      {range.preset === 'custom' ? (
+        <div className="row wrap gb-range-custom">
+          <input type="month" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} />
+          <span>부터</span>
+          <input type="month" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} />
+          <span>까지</span>
+        </div>
+      ) : <p className="muted small">비교 기간: <b>{mLabelY(resolved.from)}</b> → <b>{mLabelY(resolved.to)}</b></p>}
+    </div>
+  )
+}
+
+/** 비교 항목 */
+const avgScore = (d: GrowthData): number | null => {
+  const v = SCORE_FIELDS.map(([k]) => d.scores[k]).filter((x): x is number => x != null)
+  return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null
+}
+const METRICS: { k: string; label: string; unit: string; good: 1 | 0 | -1; get(d: GrowthData): number | null }[] = [
+  { k: 'avg', label: '기량 평균', unit: '점', good: 1, get: avgScore },
+  ...SCORE_FIELDS.map(([k]) => ({ k, label: SHORT[k], unit: '점', good: 1 as const, get: (d: GrowthData) => d.scores[k] })),
+  { k: 'height', label: '키', unit: 'cm', good: 0, get: (d) => lastInbody(d)?.height ?? null },
+  { k: 'weight', label: '체중', unit: 'kg', good: 0, get: (d) => lastInbody(d)?.weight ?? null },
+  { k: 'muscle', label: '골격근량', unit: 'kg', good: 1, get: (d) => lastInbody(d)?.muscle ?? null },
+  { k: 'fat', label: '체지방률', unit: '%', good: -1, get: (d) => lastInbody(d)?.fat ?? null }
+]
+const r1 = (n: number): number => Math.round(n * 10) / 10
+const sign = (n: number): string => (n > 0 ? `+${r1(n)}` : `${r1(n)}`)
+const diffCls = (n: number, good: 1 | 0 | -1): string => (n === 0 || good === 0 ? '' : (n > 0) === (good > 0) ? 'up' : 'down')
+
+/** 한 학생: 기간 시작 시점 기록과 끝 시점 기록 (항목마다 값이 있는 가장 가까운 달) */
+function pickPair(recs: { month: string; data: GrowthData }[], from: string, to: string, get: (d: GrowthData) => number | null): { a: number; am: string; b: number; bm: string } | null {
+  const has = recs.filter((r) => get(r.data) != null).sort((x, y) => x.month.localeCompare(y.month))
+  const end = has.filter((r) => r.month <= to).pop()
+  if (!end) return null
+  const start = has.filter((r) => r.month <= from).pop() ?? has.find((r) => r.month >= from && r.month < end.month)
+  if (!start || start.month >= end.month) return null
+  return { a: get(start.data)!, am: start.month, b: get(end.data)!, bm: end.month }
+}
+
+/* ---- 학생 한 명 기간 비교 ---- */
+function StudentCompare({ recs, name }: { recs: Rec[]; name: string }): JSX.Element {
+  const [range, setRange] = useKeep<Range>('gb-range', { preset: '3', from: shiftMonth(thisMonth(), -3), to: thisMonth() })
+  const res = resolveRange(range, recs.map((r) => r.month))
+  const inRange = recs.filter((r) => r.month >= res.from && r.month <= res.to)
+  const before = [...recs].reverse().find((r) => r.month < res.from)    // 기간 시작 전 마지막 기록도 그래프 첫 점으로
+  const shown = before ? [before, ...inRange] : inRange
+  if (!recs.length) return <p className="muted center">{name} 학생은 아직 저장된 기록이 없어요. 📝 개인 기록에서 먼저 기록해 주세요.</p>
+  return (
+    <div className="gb-compare">
+      <h2>{name} <span className="muted small">기간 비교</span></h2>
+      <RangePicker range={range} setRange={setRange} resolved={res} />
+      <div className="table-wrap">
+        <table className="gb-table gb-cmp-table">
+          <thead><tr><th>항목</th><th>시작</th><th>끝</th><th>변화</th></tr></thead>
+          <tbody>
+            {METRICS.map((m) => {
+              const p = pickPair(recs, res.from, res.to, m.get)
+              return (
+                <tr key={m.k} className={m.k === 'avg' ? 'gb-avg-row' : ''}>
+                  <th>{m.label}</th>
+                  {p ? (
+                    <>
+                      <td>{p.a}{m.unit} <span className="muted tiny">{mLabelY(p.am)}</span></td>
+                      <td>{p.b}{m.unit} <span className="muted tiny">{mLabelY(p.bm)}</span></td>
+                      <td className={`gb-delta ${diffCls(p.b - p.a, m.good)}`}>{p.b === p.a ? '그대로' : `${p.b > p.a ? '▲' : '▼'} ${sign(p.b - p.a)}${m.unit}`}</td>
+                    </>
+                  ) : <td colSpan={3} className="muted tiny">이 기간에 비교할 기록이 부족해요</td>}
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted tiny">시작 값은 기간 시작 달(없으면 그 전 가장 가까운 기록), 끝 값은 기간 안의 마지막 기록이에요.</p>
+      {shown.length >= 2 ? <Changes recs={shown} name={name} /> : <p className="muted small">이 기간에는 기록이 {shown.length}개라 그래프를 그릴 수 없어요. 기간을 넓혀 보세요.</p>}
+    </div>
+  )
+}
+
+/* ---- 입시반 전체 통계 ---- */
+function TeamStats({ students, scope, setScope, onPick }: {
+  students: StudentFull[]; scope: '입시반' | '선수단' | '전체'; setScope(s: '입시반' | '선수단' | '전체'): void; onPick(id: string): void
+}): JSX.Element {
+  const [rows, setRows] = useState<{ student_id: string; month: string; data: GrowthData }[] | null>(null)
+  const [range, setRange] = useKeep<Range>('gb-range', { preset: '3', from: shiftMonth(thisMonth(), -3), to: thisMonth() })
+  const [sortBy, setSortBy] = useState<string>('avg')
+  useEffect(() => {
+    supabase.from('growth_books').select('student_id,month,data').order('month').then(({ data }) =>
+      setRows(((data as { student_id: string; month: string; data: GrowthData }[]) ?? []).map((r) => ({ ...r, data: normalize(r.data) }))))
+  }, [])
+  const team = students.filter((s) => (scope === '전체' ? ['입시반', '선수단'].includes(s.group_name) : s.group_name === scope))
+  const ids = new Set(team.map((s) => s.id))
+  const mine = (rows ?? []).filter((r) => ids.has(r.student_id))
+  const res = resolveRange(range, mine.map((r) => r.month))
+  const byStu = new Map<string, typeof mine>()
+  for (const r of mine) byStu.set(r.student_id, [...(byStu.get(r.student_id) ?? []), r])
+
+  // 학생별 시작 → 끝
+  const per = team.map((s) => {
+    const recs = byStu.get(s.id) ?? []
+    const pairs = Object.fromEntries(METRICS.map((m) => [m.k, pickPair(recs, res.from, res.to, m.get)]))
+    return { s, recs: recs.length, pairs }
+  })
+  const withAvg = per.filter((p) => p.pairs.avg)
+  // 항목별 팀 평균 (시작·끝 둘 다 있는 학생만)
+  const agg = METRICS.map((m) => {
+    const ps = per.map((p) => p.pairs[m.k]).filter((x): x is NonNullable<typeof x> => !!x)
+    if (!ps.length) return { m, n: 0, a: 0, b: 0, up: 0, same: 0, down: 0 }
+    const a = ps.reduce((t, p) => t + p.a, 0) / ps.length, b = ps.reduce((t, p) => t + p.b, 0) / ps.length
+    return { m, n: ps.length, a: r1(a), b: r1(b), up: ps.filter((p) => p.b > p.a).length, same: ps.filter((p) => p.b === p.a).length, down: ps.filter((p) => p.b < p.a).length }
+  })
+  // 달별 팀 평균 그래프 (기간 안)
+  const months: string[] = []
+  for (let m = res.from; m <= res.to && months.length < 36; m = shiftMonth(m, 1)) months.push(m)
+  const monthAvg = (get: (d: GrowthData) => number | null): (number | null)[] => months.map((mo) => {
+    const v = mine.filter((r) => r.month === mo).map((r) => get(r.data)).filter((x): x is number => x != null)
+    return v.length ? r1(v.reduce((a, b) => a + b, 0) / v.length) : null
+  })
+  const recorded = months.map((mo) => mine.filter((r) => r.month === mo).length)
+  const sorted = [...per].sort((x, y) => {
+    const dx = x.pairs[sortBy], dy = y.pairs[sortBy]
+    if (!dx && !dy) return x.s.name.localeCompare(y.s.name, 'ko')
+    if (!dx) return 1
+    if (!dy) return -1
+    const g = METRICS.find((m) => m.k === sortBy)!.good || 1
+    return (dy.b - dy.a) * g - (dx.b - dx.a) * g
+  })
+  const avgAgg = agg[0]
+
+  if (rows === null) return <p className="muted center">불러오는 중…</p>
+  return (
+    <div className="gb-stats">
+      <div className="pills">
+        {(['입시반', '선수단', '전체'] as const).map((g) => (
+          <button key={g} className={scope === g ? 'pill on' : 'pill'} onClick={() => setScope(g)}>{g === '전체' ? '입시반+선수단' : g}</button>
+        ))}
+      </div>
+      <RangePicker range={range} setRange={setRange} resolved={res} />
+
+      <div className="gb-tiles">
+        <div className="gb-tile"><span className="muted tiny">기록 있는 학생</span><b>{per.filter((p) => p.recs).length}<small>/{team.length}명</small></b></div>
+        <div className="gb-tile"><span className="muted tiny">기량 평균 (1~5)</span>
+          {avgAgg.n ? <b>{avgAgg.a} → {avgAgg.b} <small className={diffCls(avgAgg.b - avgAgg.a, 1)}>{sign(avgAgg.b - avgAgg.a)}</small></b> : <b className="muted">–</b>}</div>
+        <div className="gb-tile"><span className="muted tiny">기량이 오른 학생</span>
+          {avgAgg.n ? <b className="up">{avgAgg.up}<small>/{avgAgg.n}명 ({Math.round((avgAgg.up / avgAgg.n) * 100)}%)</small></b> : <b className="muted">–</b>}
+          {avgAgg.n > 0 && <span className="tiny muted">그대로 {avgAgg.same} · 내려감 {avgAgg.down}</span>}</div>
+        {(['muscle', 'fat'] as const).map((k) => { const x = agg.find((g) => g.m.k === k)!; return (
+          <div key={k} className="gb-tile"><span className="muted tiny">평균 {x.m.label}</span>
+            {x.n ? <b>{x.a} → {x.b}<small className={diffCls(x.b - x.a, x.m.good)}> {sign(x.b - x.a)}{x.m.unit}</small></b> : <b className="muted">–</b>}</div>
+        ) })}
+      </div>
+      {withAvg.length === 0 && <p className="notice small">이 기간에 시작·끝 기록이 둘 다 있는 학생이 없어요. 기간을 넓히거나, 매달 기록이 쌓이면 통계가 나와요.</p>}
+
+      <div className="gb-charts">
+        <LineChart title="팀 평균 기량 (1~5)" months={months} min={1} max={5}
+          series={[{ label: '기량 평균', color: '#111827', values: monthAvg(avgScore) }, ...SCORE_FIELDS.map(([k], i) => ({ label: SHORT[k], color: COLORS[i], values: monthAvg((d) => d.scores[k]) }))]} />
+        <LineChart title="팀 평균 골격근량 (kg)" months={months} series={[{ label: '골격근량', color: COLORS[1], values: monthAvg((d) => lastInbody(d)?.muscle ?? null) }]} />
+        <LineChart title="팀 평균 체지방률 (%)" months={months} series={[{ label: '체지방률', color: COLORS[2], values: monthAvg((d) => lastInbody(d)?.fat ?? null) }]} />
+        <div className="gb-chart"><b className="small">달별 기록한 학생 수</b>
+          <div className="gb-bars">{months.map((m, i) => (
+            <div key={m} title={`${mLabelY(m)} ${recorded[i]}명`}><span style={{ height: `${team.length ? (recorded[i] / team.length) * 100 : 0}%` }} /><em>{recorded[i]}</em><i>{mLabel(m)}</i></div>
+          ))}</div>
+        </div>
+      </div>
+
+      <h3 className="gb-sec">항목별 팀 평균 변화</h3>
+      <div className="table-wrap">
+        <table className="gb-table gb-cmp-table">
+          <thead><tr><th>항목</th><th>시작 평균</th><th>끝 평균</th><th>변화</th><th>오름 / 그대로 / 내려감</th></tr></thead>
+          <tbody>
+            {agg.map((x) => (
+              <tr key={x.m.k} className={x.m.k === 'avg' ? 'gb-avg-row' : ''}>
+                <th>{x.m.label}</th>
+                {x.n ? (<>
+                  <td>{x.a}{x.m.unit}</td><td>{x.b}{x.m.unit}</td>
+                  <td className={`gb-delta ${diffCls(x.b - x.a, x.m.good)}`}>{x.b === x.a ? '그대로' : `${x.b > x.a ? '▲' : '▼'} ${sign(x.b - x.a)}${x.m.unit}`}</td>
+                  <td className="small">{x.up} / {x.same} / {x.down} <span className="muted tiny">({x.n}명)</span></td>
+                </>) : <td colSpan={4} className="muted tiny">비교할 기록 없음</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <h3 className="gb-sec">학생별 변화 <span className="muted small">(이름을 누르면 그 학생 기간 비교로)</span></h3>
+      <div className="pills small">
+        <span className="muted tiny">순서:</span>
+        {METRICS.filter((m) => m.good !== 0).map((m) => (
+          <button key={m.k} className={sortBy === m.k ? 'pill on' : 'pill'} onClick={() => setSortBy(m.k)}>{m.label} 많이 좋아진 순</button>
+        ))}
+      </div>
+      <div className="table-wrap">
+        <table className="gb-table gb-rank">
+          <thead><tr><th>#</th><th>이름</th>{METRICS.map((m) => <th key={m.k}>{m.label}</th>)}</tr></thead>
+          <tbody>
+            {sorted.map((p, i) => (
+              <tr key={p.s.id}>
+                <td>{p.pairs[sortBy] ? i + 1 : ''}</td>
+                <th><button className="link-btn" onClick={() => onPick(p.s.id)}>{p.s.name}</button>{!p.recs && <span className="muted tiny"> 기록 없음</span>}</th>
+                {METRICS.map((m) => {
+                  const x = p.pairs[m.k]
+                  return <td key={m.k} className={x ? `gb-delta ${diffCls(x.b - x.a, m.good)}` : 'muted'}>{x ? <>{x.a}→{x.b} <small>{x.b === x.a ? '' : sign(x.b - x.a)}</small></> : '·'}</td>
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted tiny">학생마다 기간 시작(또는 그 전 가장 가까운 기록)과 기간 안 마지막 기록을 비교해요. 팀 평균은 두 기록이 모두 있는 학생만 계산해요.</p>
     </div>
   )
 }

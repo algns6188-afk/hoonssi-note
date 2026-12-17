@@ -1062,3 +1062,29 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 .area-list .item-row .grow { cursor: pointer; }
 .area-list button.chip { border: 0; cursor: pointer; }
 .area-drawing > .primary { width: 100%; }
+/* 입시·성장 기록부: 기간 비교 · 전체 통계 */
+.gb-views { margin-bottom: 10px; }
+.gb-compare, .gb-stats { display: flex; flex-direction: column; gap: 12px; }
+.gb-compare h2 { margin: 0; }
+.gb-range { display: flex; flex-direction: column; gap: 6px; background: #f8fafc; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.gb-range p { margin: 0; }
+.gb-range-custom { gap: 6px; align-items: center; }
+.gb-range-custom input { width: auto; }
+.gb-cmp-table td, .gb-cmp-table th { text-align: center; padding: 6px 8px; }
+.gb-cmp-table th:first-child { text-align: left; white-space: nowrap; }
+.gb-avg-row { background: #f5f8ff; font-weight: 700; }
+.gb-delta { font-weight: 800; white-space: nowrap; }
+.gb-delta.up { color: #15803d; } .gb-delta.down { color: #dc2626; }
+.gb-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 900px) { .gb-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.gb-tile { display: flex; flex-direction: column; gap: 2px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.gb-tile b { font-size: 20px; } .gb-tile small { font-size: 12px; font-weight: 700; margin-left: 2px; }
+.gb-bars { display: flex; align-items: flex-end; gap: 4px; height: 130px; padding-top: 16px; }
+.gb-bars > div { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; position: relative; min-width: 0; }
+.gb-bars span { width: 70%; background: #93c5fd; border-radius: 4px 4px 0 0; min-height: 2px; }
+.gb-bars em { font-style: normal; font-size: 11px; font-weight: 700; order: -1; }
+.gb-bars i { font-style: normal; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.gb-rank td, .gb-rank th { text-align: center; padding: 5px 6px; white-space: nowrap; }
+.gb-rank th .link-btn { display: inline; margin: 0; padding: 0; font-weight: 700; color: var(--brand); }
+.gb-rank small { font-weight: 800; }
+.gb-side .search { margin: 0; }
