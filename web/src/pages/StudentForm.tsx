@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase, errText, type Student } from '../supabase'
 import { StudentRides } from './Shuttle'
+import { SESSION_TIMES, daySessionSummary } from '../sessions'
+export { SESSION_TIMES }
 
 /** 수련생 상세 정보 (원생 명단 엑셀의 항목들) */
 export interface StudentFull extends Student {
@@ -18,6 +20,7 @@ export interface StudentFull extends Student {
   instructor: string
   notes: string
   attend_days: string
+  day_sessions: Record<string, number> | null   // 요일마다 다른 부 { 월: 1, 수: 3 } (없으면 기본 부)
   joined_on: string | null
   left_on: string | null
   belt_poom: number | null
@@ -31,22 +34,20 @@ export interface StudentFull extends Student {
 }
 interface Contact { id?: string; name: string; phone: string; relation: string }
 
-export const SESSION_TIMES: Record<number, string> = {
-  1: '14:00~15:00', 2: '15:30~16:30', 3: '17:00~18:00', 4: '18:00~19:00', 5: '19:00~21:00', 6: '21:00~22:00'
-}
 const DAYS = ['월', '화', '수', '목', '금', '토']
 const RELATIONS = ['어머니', '아버지', '할머니', '할아버지', '보호자']
 
 const EMPTY: Omit<StudentFull, 'id' | 'org_id' | 'created_at'> = {
   name: '', code: '', group_name: '초등부', active: true, student_no: '', birth: null, gender: '', phone: '', address: '',
   school: '', grade: '', class_name: '', session_no: null, session_label: '', temp_class: '', instructor: '', notes: '',
-  attend_days: '월,화,수,목,금', joined_on: null, left_on: null, belt_poom: null, belt_level: null, belt_date: null,
+  attend_days: '월,화,수,목,금', day_sessions: {}, joined_on: null, left_on: null, belt_poom: null, belt_level: null, belt_date: null,
   shuttle_use: false, shuttle_note: '', siblings_note: '', monthly_fee: null, auto_bill: true
 }
 
 /** 한 줄 요약: 초4 · 안산서초 · 2부 */
 export function studentLine(s: Partial<StudentFull>): string {
-  return [s.grade, s.school?.replace(/등학교$|학교$/, ''), s.session_no ? `${s.session_no}부` : '', s.class_name].filter(Boolean).join(' · ')
+  const ds = daySessionSummary({ session_no: s.session_no ?? null, attend_days: s.attend_days, day_sessions: s.day_sessions })
+  return [s.grade, s.school?.replace(/등학교$|학교$/, ''), ds ? `부 ${ds}` : s.session_no ? `${s.session_no}부` : '', s.class_name].filter(Boolean).join(' · ')
 }
 
 export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
@@ -79,6 +80,11 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
     const next = days.includes(d) ? days.filter((x) => x !== d) : [...days, d]
     set('attend_days', DAYS.filter((x) => next.includes(x)).join(','))
   }
+  const setDaySession = (d: string, n: number | null): void => setF((p) => {
+    const m = { ...(p.day_sessions ?? {}) }
+    if (n == null) delete m[d]; else m[d] = n
+    return { ...p, day_sessions: m }
+  })
   const setSession = (n: number | null): void => setF((p) => ({ ...p, session_no: n, session_label: n ? `${n}부 ${SESSION_TIMES[n] ?? ''}`.trim() : '' }))
   const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(/\D/g, '')) || 0)
 
@@ -94,13 +100,17 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
       notes: f.notes, attend_days: f.attend_days, joined_on: f.joined_on || null, left_on: f.active ? null : f.left_on || new Date().toISOString().slice(0, 10),
       belt_poom: f.belt_poom, belt_level: f.belt_level, belt_date: f.belt_date || null, shuttle_use: f.shuttle_use,
       shuttle_note: f.shuttle_note.trim(), siblings_note: f.siblings_note.trim(), student_no: f.student_no || f.code
-    }
+    } as Record<string, unknown>
+    // 요일별 부: 다니는 요일 중 기본 부와 다른 것만 저장 (서버에 칸이 아직 없으면 비어 있을 땐 안 보냄)
+    const daySess = Object.fromEntries(Object.entries(f.day_sessions ?? {}).filter(([d, n]) => days.includes(d) && n && n !== f.session_no))
+    if (Object.keys(daySess).length || Object.keys(student?.day_sessions ?? {}).length) row.day_sessions = daySess
     const res = student
       ? await supabase.from('students').update(row).eq('id', student.id).select('id').single()
       : await supabase.from('students').insert({ ...row, org_id: org }).select('id').single()
     if (res.error) {
       setBusy(false)
-      return onError(/duplicate|unique/i.test(res.error.message) ? '이미 다른 학생이 쓰는 출석번호입니다.' : errText(res.error))
+      return onError(/duplicate|unique/i.test(res.error.message) ? '이미 다른 학생이 쓰는 출석번호입니다.'
+        : /day_sessions/.test(res.error.message) ? '요일별 부는 Supabase에서 schema-v33-day-sessions.sql 을 실행한 뒤 저장할 수 있어요.' : errText(res.error))
     }
     const id = res.data.id as string
     // 보호자 연락처: 바뀐 것만 반영
@@ -115,7 +125,7 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
     }
     setBusy(false)
     if (fails.length) return onError(`학생 정보는 저장됐는데 보호자 연락처 저장에 실패했어요: ${fails[0]} 다시 저장해 주세요.`)
-    onSaved({ id, name: row.name, isNew: !student })
+    onSaved({ id, name: String(row.name), isNew: !student })
   }
 
   return (
@@ -147,9 +157,25 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
         <label>임시 반 <span className="hint">(예: 국기원)</span><input value={f.temp_class} onChange={(e) => set('temp_class', e.target.value)} placeholder="잠깐 다니는 반" /></label>
       </div>
       <datalist id="groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
-      <div className="days">
-        <span className="small muted">출석 요일</span>
-        {DAYS.map((d) => <button key={d} type="button" className={days.includes(d) ? 'pill on' : 'pill'} onClick={() => toggleDay(d)}>{d}</button>)}
+      <div className="day-grid">
+        <div className="small muted">출석 요일 · 그날 부 <span className="hint">요일을 눌러 켜고 끄고, 요일마다 부가 다르면 아래에서 골라요</span></div>
+        <div className="dg-row">
+          {DAYS.map((d) => {
+            const on = days.includes(d)
+            const v = f.day_sessions?.[d]
+            return (
+              <div key={d} className={`dg-day ${on ? 'on' : ''} ${on && v && v !== f.session_no ? 'diff' : ''}`}>
+                <button type="button" className={on ? 'pill on' : 'pill'} aria-pressed={on} onClick={() => toggleDay(d)}>{d}</button>
+                {on && (
+                  <select aria-label={`${d}요일 부`} value={v ?? ''} onChange={(e) => setDaySession(d, e.target.value ? Number(e.target.value) : null)}>
+                    <option value="">{f.session_no ? `${f.session_no}부` : '기본'}</option>
+                    {[1, 2, 3, 4, 5, 6].filter((n) => n !== f.session_no).map((n) => <option key={n} value={n}>{n}부</option>)}
+                  </select>
+                )}
+              </div>
+            )
+          })}
+        </div>
       </div>
       <div className="grid3">
         <label>품·단<input inputMode="numeric" value={f.belt_poom ?? ''} onChange={(e) => set('belt_poom', num(e.target.value))} /></label>

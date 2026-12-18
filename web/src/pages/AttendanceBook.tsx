@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useKeep } from '../keep'
 import { supabase, errText, type Student } from '../supabase'
-import { SESSION_TIMES, type StudentFull } from './StudentForm'
+import { type StudentFull } from './StudentForm'
+import { SESSION_TIMES, attendsOn, sessionOn, sessionNameOn, currentSession } from '../sessions'
 
 /* 출석부: 일별 (하루 표, 상태 바로 수정) · 월별 (한 달 달력표) */
 
@@ -20,11 +21,6 @@ const kstTime = (iso: string): string => new Date(new Date(iso).getTime() + 9 * 
 const addDays = (d: string, n: number): string => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400_000).toISOString().slice(0, 10)
 const dowOf = (d: string): number => new Date(d + 'T00:00:00Z').getUTCDay()
 const startIso = (d: string): string => `${d}T00:00:00+09:00`
-const sessionName = (s: StudentFull): string => (s.session_no ? `${s.session_no}부` : s.session_label || '')
-const attendsOn = (s: StudentFull, d: string): boolean => {
-  const days = (s.attend_days ?? '').split(/[,\s]+/).filter(Boolean)
-  return days.length ? days.includes(DOW[dowOf(d)]) : dowOf(d) > 0 && dowOf(d) < 6
-}
 
 function downloadCsv(name: string, rows: (string | number)[][]): void {
   const csv = rows.map((r) => r.map((c) => { const t = String(c ?? ''); return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t }).join(',')).join('\r\n')
@@ -35,7 +31,7 @@ function downloadCsv(name: string, rows: (string | number)[][]): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
-function useFilters(students: StudentFull[]): {
+function useFilters(students: StudentFull[], date?: string): {
   group: string; setGroup(g: string): void; session: string; setSession(s: string): void; q: string; setQ(q: string): void
   groups: string[]; sessions: number[]; pass(s: StudentFull): boolean
 } {
@@ -43,10 +39,11 @@ function useFilters(students: StudentFull[]): {
   const [session, setSession] = useState('all')
   const [q, setQ] = useState('')
   const groups = ['전체', ...new Set(students.map((s) => s.group_name).filter(Boolean))]
-  const sessions = [...new Set(students.map((s) => s.session_no).filter((x): x is number => !!x))].sort()
+  const sOf = (s: StudentFull): number | null => (date ? sessionOn(s, date) : s.session_no)
+  const sessions = [...new Set(students.map(sOf).filter((x): x is number => !!x))].sort()
   const pass = (s: StudentFull): boolean =>
     (group === '전체' || s.group_name === group) &&
-    (session === 'all' || (session === 'none' ? !s.session_no : String(s.session_no) === session)) &&
+    (session === 'all' || (session === 'none' ? !sOf(s) : String(sOf(s)) === session)) &&
     (!q || s.name.includes(q) || s.code.includes(q) || (s.school ?? '').includes(q))
   return { group, setGroup, session, setSession, q, setQ, groups, sessions, pass }
 }
@@ -72,18 +69,15 @@ type DayStatus = 'in' | 'out' | 'early' | 'absent' | 'sick' | 'trip' | 'none'
 const ST: Record<DayStatus, string> = { in: '등원', out: '하원', early: '조퇴', absent: '결석', sick: '병가', trip: '체험학습', none: '상태없음' }
 const isAbsType = (k: DayStatus): k is 'absent' | 'sick' | 'trip' => k === 'absent' || k === 'sick' || k === 'trip'
 
-export function DailyBook({ students: all, initialDate }: { students: Student[]; initialDate?: string }): JSX.Element {
-  const students = (all as StudentFull[]).filter((s) => s.active)
-  const [date, setDate] = useKeep(initialDate ? null : 'att-date', initialDate ?? kstToday())
+/** 하루 출석 데이터 + 상태 바꾸기 (일별 출석부 · 오늘 화면이 같이 써요) */
+export function useDayAttendance(date: string): {
+  att: Att[]; abs: Abs[]; busy: string | null; load(): Promise<void>
+  info(s: StudentFull): { st: DayStatus; inAt?: string; outAt?: string; reason?: string }
+  change(s: StudentFull, to: DayStatus): Promise<void>
+} {
   const [att, setAtt] = useState<Att[]>([])
   const [abs, setAbs] = useState<Abs[]>([])
-  const [contacts, setContacts] = useState<Contact[]>([])
-  const [linked, setLinked] = useState<Set<string>>(new Set())
-  const [show, setShow] = useState<'attended' | 'expected' | 'all'>('expected')
-  const [sort, setSort] = useState<'in' | 'session' | 'name'>('session')
   const [busy, setBusy] = useState<string | null>(null)
-  const f = useFilters(students)
-
   const load = useCallback(async () => {
     const [a, b] = await Promise.all([
       supabase.from('attendance').select('id,student_id,kind,at').gte('at', startIso(date)).lt('at', startIso(addDays(date, 1))).order('at'),
@@ -94,16 +88,12 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
   }, [date])
   useEffect(() => {
     load()
-    const ch = supabase.channel('daily-book')
+    const ch = supabase.channel('day-att-' + Math.random().toString(36).slice(2))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'absences' }, () => load())
       .subscribe()
     return () => void supabase.removeChannel(ch)
   }, [load])
-  useEffect(() => {
-    supabase.from('student_contacts').select('student_id,name,phone,relation,sort').order('sort').then(({ data }) => setContacts((data as Contact[]) ?? []))
-    supabase.from('guardians').select('student_id').then(({ data }) => setLinked(new Set(((data as { student_id: string }[]) ?? []).map((g) => g.student_id))))
-  }, [])
 
   const info = (s: StudentFull): { st: DayStatus; inAt?: string; outAt?: string; reason?: string } => {
     const rs = att.filter((r) => r.student_id === s.id)
@@ -116,27 +106,13 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
     if (ab) return { st: ab.kind ?? 'absent', reason: ab.reason }
     return { st: 'none' }
   }
-
-  const rows = students
-    .filter(f.pass)
-    .map((s) => ({ s, ...info(s) }))
-    .filter((r) => show === 'all' || (show === 'attended' ? r.st !== 'none' : r.st !== 'none' || attendsOn(r.s, date)))
-    .sort((a, b) =>
-      sort === 'in' ? (b.inAt ?? '').localeCompare(a.inAt ?? '') || a.s.name.localeCompare(b.s.name, 'ko')
-        : sort === 'session' ? (a.s.session_no ?? 99) - (b.s.session_no ?? 99) || a.s.name.localeCompare(b.s.name, 'ko')
-          : a.s.name.localeCompare(b.s.name, 'ko'))
-
-  const all4 = students.filter(f.pass).map(info)
-  const count = (k: DayStatus): number => all4.filter((x) => x.st === k).length
   const isToday = date === kstToday()
-
-  /** 기록할 시각: 오늘이면 지금, 지난 날이면 그 학생 부 시작/끝 시각 */
+  /** 기록할 시각: 오늘이면 지금, 지난 날이면 그날 그 학생 부 시작/끝 시각 */
   const timeFor = (s: StudentFull, kind: 'in' | 'out'): string => {
     if (isToday) return new Date().toISOString()
-    const t = SESSION_TIMES[s.session_no ?? 0]?.split('~')[kind === 'in' ? 0 : 1] ?? (kind === 'in' ? '15:00' : '16:00')
+    const t = SESSION_TIMES[sessionOn(s, date) ?? 0]?.split('~')[kind === 'in' ? 0 : 1] ?? (kind === 'in' ? '15:00' : '16:00')
     return `${date}T${t.padStart(5, '0')}:00+09:00`
   }
-
   const change = async (s: StudentFull, to: DayStatus): Promise<void> => {
     const cur = info(s)
     if (to === cur.st) return
@@ -179,6 +155,37 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
     setBusy(null)
     load()
   }
+  return { att, abs, busy, load, info, change }
+}
+
+export function DailyBook({ students: all, initialDate }: { students: Student[]; initialDate?: string }): JSX.Element {
+  const students = (all as StudentFull[]).filter((s) => s.active)
+  const [date, setDate] = useKeep(initialDate ? null : 'att-date', initialDate ?? kstToday())
+  const [contacts, setContacts] = useState<Contact[]>([])
+  const [linked, setLinked] = useState<Set<string>>(new Set())
+  const [show, setShow] = useState<'attended' | 'expected' | 'all'>('expected')
+  const [sort, setSort] = useState<'in' | 'session' | 'name'>('session')
+  const f = useFilters(students, date)
+  const { busy, info, change } = useDayAttendance(date)
+  useEffect(() => {
+    supabase.from('student_contacts').select('student_id,name,phone,relation,sort').order('sort').then(({ data }) => setContacts((data as Contact[]) ?? []))
+    supabase.from('guardians').select('student_id').then(({ data }) => setLinked(new Set(((data as { student_id: string }[]) ?? []).map((g) => g.student_id))))
+  }, [])
+  const sessionName = (st: StudentFull): string => sessionNameOn(st, date)
+  const sessTime = (st: StudentFull): string => SESSION_TIMES[sessionOn(st, date) ?? 0] ?? ''
+
+  const rows = students
+    .filter(f.pass)
+    .map((s) => ({ s, ...info(s) }))
+    .filter((r) => show === 'all' || (show === 'attended' ? r.st !== 'none' : r.st !== 'none' || attendsOn(r.s, date)))
+    .sort((a, b) =>
+      sort === 'in' ? (b.inAt ?? '').localeCompare(a.inAt ?? '') || a.s.name.localeCompare(b.s.name, 'ko')
+        : sort === 'session' ? (sessionOn(a.s, date) ?? 99) - (sessionOn(b.s, date) ?? 99) || a.s.name.localeCompare(b.s.name, 'ko')
+          : a.s.name.localeCompare(b.s.name, 'ko'))
+
+  const all4 = students.filter(f.pass).map(info)
+  const count = (k: DayStatus): number => all4.filter((x) => x.st === k).length
+  const isToday = date === kstToday()
 
   const parent = (sid: string, n: number): Contact | undefined => contacts.filter((c) => c.student_id === sid)[n]
 
@@ -227,7 +234,7 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
         {rows.map((r) => (
           <li key={r.s.id} className={`adc adc-${r.st}`}>
             <div className="adc-main">
-              <b>{r.s.name}</b> <span className="muted small">{sessionName(r.s)}{r.s.session_no && SESSION_TIMES[r.s.session_no] ? ` ${SESSION_TIMES[r.s.session_no]}` : ''}</span>
+              <b>{r.s.name}</b> <span className="muted small">{sessionName(r.s)}{sessTime(r.s) ? ` ${sessTime(r.s)}` : ''}</span>
               <div className="muted tiny">{[r.s.group_name, (r.s.school ?? '').replace(/등학교$/, ''), r.s.grade].filter(Boolean).join(' · ')}</div>
               {(r.inAt || r.outAt || r.reason) && (
                 <div className="tiny adc-times">{r.inAt ? `등원 ${kstTime(r.inAt)}` : ''}{r.outAt ? ` · 하원 ${kstTime(r.outAt)}` : ''}{r.reason ? ` · ${r.reason}` : ''}</div>
@@ -252,7 +259,7 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
                 <tr key={r.s.id}>
                   <td>{i + 1}</td>
                   <td>{r.s.group_name}</td>
-                  <td>{sessionName(r.s)}{r.s.session_no && SESSION_TIMES[r.s.session_no] ? <div className="muted tiny">{SESSION_TIMES[r.s.session_no]}</div> : null}</td>
+                  <td>{sessionName(r.s)}{sessTime(r.s) ? <div className="muted tiny">{sessTime(r.s)}</div> : null}</td>
                   <td>{(r.s.school ?? '').replace(/등학교$/, '')}</td>
                   <td>{r.s.grade}</td>
                   <td className="bt-name">{r.s.name}</td>
@@ -349,7 +356,7 @@ export function MonthlyBook({ students: all, onOpenDay }: { students: Student[];
     ['반', '이름', '학년', '부', ...days.map((d) => `${Number(d.slice(8))}(${DOW[dowOf(d)]})`), '출석', '결석', '병가', '체험학습', '조퇴'],
     ...rows.map((s) => {
       const cs = days.map((d) => cell(s, d))
-      return [s.group_name, s.name, s.grade ?? '', sessionName(s), ...cs.map((c) => (c === 'in' ? '등원' : c === 'off' ? '-' : c in ABS_LABEL ? ABS_LABEL[c as AbsKind] : '')),
+      return [s.group_name, s.name, s.grade ?? '', s.session_no ? `${s.session_no}부` : s.session_label || '', ...cs.map((c) => (c === 'in' ? '등원' : c === 'off' ? '-' : c in ABS_LABEL ? ABS_LABEL[c as AbsKind] : '')),
         cs.filter((c) => c === 'in' || c === 'early').length, cs.filter((c) => c === 'absent').length, cs.filter((c) => c === 'sick').length, cs.filter((c) => c === 'trip').length, cs.filter((c) => c === 'early').length]
     })
   ])
@@ -439,7 +446,7 @@ function DayCellSheet({ student: s, date, cur, reason: oldReason, onClose, onDon
   const timeOf = (k: 'in' | 'out'): string => {
     if (date === kstToday() && k === 'in') return new Date().toISOString()
     if (date === kstToday() && k === 'out') return new Date().toISOString()
-    const t = SESSION_TIMES[s.session_no ?? 0]?.split('~')[k === 'in' ? 0 : 1] ?? (k === 'in' ? '15:00' : '16:00')
+    const t = SESSION_TIMES[sessionOn(s, date) ?? 0]?.split('~')[k === 'in' ? 0 : 1] ?? (k === 'in' ? '15:00' : '16:00')
     return `${date}T${t.padStart(5, '0')}:00+09:00`
   }
   const set = async (to: 'in' | AbsKind | 'none'): Promise<void> => {
@@ -503,6 +510,108 @@ function DayCellSheet({ student: s, date, cur, reason: oldReason, onClose, onDon
           {err && <div className="error">{err}</div>}
         </div>
       </div>
+    </div>
+  )
+}
+
+/* ---------------- 오늘 (부별로 보기 · 바로 상태 바꾸기) ---------------- */
+
+const CHIP: Record<DayStatus, string> = { in: 'in', out: 'out', early: 'out', absent: 'absent', sick: 'absent', trip: 'absent', none: 'none' }
+
+export function TodayBoard({ students: all, onKiosk }: { students: Student[]; onKiosk(): void }): JSX.Element {
+  const date = kstToday()
+  const students = (all as StudentFull[]).filter((s) => s.active)
+  const { busy, info, change } = useDayAttendance(date)
+  const [sess, setSess] = useKeep<string>('today-sess', 'all')   // 'all' | '1'..'6' | 'none'
+  const [group, setGroup] = useState('전체')
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+  const [showAll, setShowAll] = useState(false)
+  const now = currentSession()
+
+  const groups = ['전체', ...new Set(students.map((s) => s.group_name).filter(Boolean))]
+  // 오늘 올 학생 (+ 안 오는 날이어도 오늘 기록이 있으면 포함)
+  const rows = students.map((s) => ({ s, n: sessionOn(s, date), ...info(s) }))
+    .filter((r) => showAll || attendsOn(r.s, date) || r.st !== 'none')
+  const inGroup = rows.filter((r) => (group === '전체' || r.s.group_name === group) && (!q || r.s.name.includes(q) || r.s.code.includes(q)))
+  const sessions = [...new Set(inGroup.map((r) => r.n).filter((x): x is number => !!x))].sort((a, b) => a - b)
+  const hasNone = inGroup.some((r) => !r.n)
+  const sel = sess === 'all' || (sess === 'none' ? hasNone : sessions.includes(Number(sess))) ? sess : 'all'
+  const list = inGroup.filter((r) => sel === 'all' || (sel === 'none' ? !r.n : r.n === Number(sel)))
+  const came = (xs: typeof rows): number => xs.filter((r) => r.st === 'in' || r.st === 'out' || r.st === 'early').length
+  const stat = { in: list.filter((r) => r.st === 'in').length, out: list.filter((r) => r.st === 'out' || r.st === 'early').length,
+    abs: list.filter((r) => r.st === 'absent' || r.st === 'sick' || r.st === 'trip').length, none: list.filter((r) => r.st === 'none').length }
+
+  // 전체를 볼 때는 부마다 묶어서
+  const sections = sel === 'all'
+    ? [...sessions.map((n) => ({ key: String(n), title: `${n}부 ${SESSION_TIMES[n] ?? ''}`, rows: list.filter((r) => r.n === n) })),
+      ...(hasNone ? [{ key: 'none', title: '부 미지정', rows: list.filter((r) => !r.n) }] : [])]
+    : [{ key: sel, title: '', rows: list }]
+  const sortRows = (xs: typeof rows): typeof rows => [...xs].sort((a, b) => a.s.name.localeCompare(b.s.name, 'ko'))
+  const chipText = (r: (typeof rows)[number]): string =>
+    r.st === 'in' ? `등원 ${kstTime(r.inAt!)}` : r.st === 'out' ? `하원 ${kstTime(r.outAt ?? r.inAt!)}` : r.st === 'none' ? '미등원' : `${ST[r.st]}${r.reason ? ` · ${r.reason}` : ''}`
+  const ORDER: DayStatus[] = ['in', 'out', 'early', 'absent', 'sick', 'trip', 'none']
+
+  return (
+    <div className="page today-board">
+      <div className="stats3 stats4">
+        <div><b>{stat.in}</b><span>수련 중</span></div>
+        <div><b>{stat.out}</b><span>하원</span></div>
+        <div><b>{stat.none}</b><span>미등원</span></div>
+        <div><b>{stat.abs}</b><span>결석</span></div>
+      </div>
+      <div className="toolbar">
+        <button className="primary" onClick={onKiosk}>📟 출석 태블릿 화면 열기</button>
+        <input className="search tool-search" aria-label="학생 검색" placeholder="🔍 이름 또는 출석번호 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+        {groups.length > 2 && (
+          <select aria-label="구분" className="tb-group" value={group} onChange={(e) => setGroup(e.target.value)}>
+            {groups.map((g) => <option key={g} value={g}>{g === '전체' ? '구분: 전체' : g}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="pills sess-pills" role="tablist" aria-label="부">
+        <button role="tab" aria-selected={sel === 'all'} className={sel === 'all' ? 'pill on' : 'pill'} onClick={() => setSess('all')}>
+          전체<span className="pill-count">{came(inGroup)}/{inGroup.length}</span>
+        </button>
+        {sessions.map((n) => {
+          const xs = inGroup.filter((r) => r.n === n)
+          return (
+            <button key={n} role="tab" aria-selected={sel === String(n)} className={`${sel === String(n) ? 'pill on' : 'pill'} ${now === n ? 'now' : ''}`} onClick={() => setSess(String(n))}>
+              {n}부{now === n && <em className="now-tag">지금</em>} <span className="sess-time">{SESSION_TIMES[n]?.split('~')[0]}</span>
+              <span className="pill-count">{came(xs)}/{xs.length}</span>
+            </button>
+          )
+        })}
+        {hasNone && <button role="tab" aria-selected={sel === 'none'} className={sel === 'none' ? 'pill on' : 'pill'} onClick={() => setSess('none')}>미지정</button>}
+      </div>
+
+      {list.length === 0 && <p className="muted center">오늘 올 학생이 없어요.</p>}
+      {sections.filter((x) => x.rows.length).map((sec) => (
+        <section key={sec.key} className="tb-sec">
+          {sec.title && <h3 className="tb-sec-title">{sec.title} <span className="muted small">{came(sec.rows)}/{sec.rows.length}명 왔어요</span></h3>}
+          <ul className="list">
+            {sortRows(sec.rows).map((r) => (
+              <li key={r.s.id}>
+                <button className="row-btn" aria-expanded={open === r.s.id} onClick={() => setOpen(open === r.s.id ? null : r.s.id)}>
+                  <span className="grow">
+                    <b>{r.s.name}</b> <span className="muted small">{[r.s.group_name, r.s.code, r.n && r.n !== r.s.session_no ? `오늘은 ${r.n}부` : ''].filter(Boolean).join(' · ')}</span>
+                  </span>
+                  <span className={`status ${CHIP[r.st]}`}>{chipText(r)}</span>
+                </button>
+                {open === r.s.id && (
+                  <div className="row-actions st-actions">
+                    {ORDER.map((k) => (
+                      <button key={k} className={`st-btn st-${k} ${r.st === k ? 'on' : ''}`} disabled={busy === r.s.id || r.st === k}
+                        onClick={async () => { await change(r.s, k); setOpen(null) }}>{ST[k]}</button>
+                    ))}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <button className="ghost small-btn tb-more" onClick={() => setShowAll(!showAll)}>{showAll ? '오늘 올 학생만 보기' : '오늘 안 오는 학생도 보기'}</button>
     </div>
   )
 }

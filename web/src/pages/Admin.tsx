@@ -10,7 +10,7 @@ import { AssistantFab } from './Assistant'
 import { StudentForm, studentLine, type StudentFull } from './StudentForm'
 import { useFamilies } from '../family'
 import ShuttleTab, { ShuttleAreasPage } from './Shuttle'
-import { DailyBook, MonthlyBook } from './AttendanceBook'
+import { DailyBook, MonthlyBook, TodayBoard } from './AttendanceBook'
 import { InstallBanner, InstallGuide } from '../install'
 import { downloadBackup, lastBackupDays } from '../backup'
 import { NotifyCard } from '../notifyCard'
@@ -38,31 +38,17 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
   const [dayKey, setDayKey] = useState(0) // 월별에서 날짜 눌렀을 때 일별 새로 열기
   const [openDay, setOpenDay] = useState<string | null>(null)
   const [students, setStudents] = useState<Student[]>([])
-  const [today, setToday] = useState<Attendance[]>([])
-  const [absent, setAbsent] = useState<Record<string, string>>({})
-
+  // 출석(오늘·일별)은 화면마다 따로 불러와요. 여기서는 학생 명단만.
   const load = useCallback(async () => {
-    const [s, a] = await Promise.all([
-      supabase.from('students').select('*').order('name'),
-      supabase.from('attendance').select('id,student_id,kind,at,source').gte('at', todayStartIso()).order('at', { ascending: false })
-    ])
-    setStudents((s.data as Student[]) ?? [])
-    setToday((a.data as Attendance[]) ?? [])
-    const kst = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
-    const { data: ab } = await supabase.from('absences').select('*').eq('date', kst)
-    const LBL: Record<string, string> = { absent: '결석', sick: '병가', trip: '체험학습', early: '조퇴' }
-    setAbsent(Object.fromEntries(((ab as { student_id: string; reason: string; kind?: string }[]) ?? [])
-      .filter((x) => x.kind !== 'early')   // 조퇴는 온 학생이라 결석 칸에 안 넣음
-      .map((x) => [x.student_id, `${LBL[x.kind ?? 'absent'] ?? '결석'}${x.reason ? ` · ${x.reason}` : ''}`])))
+    const { data } = await supabase.from('students').select('*').order('name')
+    setStudents((data as Student[]) ?? [])
   }, [])
 
   useEffect(() => {
     load()
     const ch = supabase
       .channel('admin-live')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'attendance' }, () => load())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'students' }, () => load())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'absences' }, () => load())
       .subscribe()
     return () => void supabase.removeChannel(ch)
   }, [load])
@@ -88,7 +74,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
           ))}
         </div>
       )}
-      {tab === 'today' && att === 'today' && <TodayTab students={students} today={today} absent={absent} onKiosk={() => setKiosk(true)} />}
+      {tab === 'today' && att === 'today' && <TodayBoard students={students} onKiosk={() => setKiosk(true)} />}
       {tab === 'today' && att === 'daily' && <DailyBook key={dayKey} students={students} initialDate={openDay ?? undefined} />}
       {tab === 'today' && att === 'monthly' && <MonthlyBook students={students} onOpenDay={(d) => { setOpenDay(d); setDayKey(dayKey + 1); setAtt('daily') }} />}
       {tab === 'todo' && (
@@ -168,81 +154,6 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
 
 /* ---------------- 오늘 출석 ---------------- */
 
-function statusOf(id: string, today: Attendance[]): { s: 'none' | 'in' | 'out'; inAt?: string; outAt?: string } {
-  const rs = today.filter((r) => r.student_id === id)
-  const lastIn = rs.find((r) => r.kind === 'in')
-  const lastOut = rs.find((r) => r.kind === 'out')
-  const s = lastOut && (!lastIn || lastOut.at > lastIn.at) ? 'out' : lastIn ? 'in' : 'none'
-  return { s, inAt: lastIn?.at, outAt: lastOut?.at }
-}
-
-function TodayTab({ students, today, absent, onKiosk }: { students: Student[]; today: Attendance[]; absent: Record<string, string>; onKiosk(): void }): JSX.Element {
-  const [q, setQ] = useState('')
-  const [group, setGroup] = useState('전체')
-  const [open, setOpen] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const active = students.filter((s) => s.active)
-  const groups = ['전체', ...new Set(active.map((s) => s.group_name).filter(Boolean))]
-  const list = active
-    .filter((s) => group === '전체' || s.group_name === group)
-    .filter((s) => !q || s.name.includes(q) || s.code.includes(q))
-  const counts = { in: 0, out: 0, none: 0 }
-  for (const s of active) counts[statusOf(s.id, today).s]++
-  const absentCount = active.filter((s) => s.id in absent && statusOf(s.id, today).s === 'none').length
-
-  const check = async (s: Student, kind: 'in' | 'out'): Promise<void> => {
-    setBusy(true)
-    const { error } = await supabase.rpc('kiosk_check', { p_code: s.code, p_kind: kind })
-    setBusy(false)
-    if (error) alert('저장 실패: ' + errText(error))
-    setOpen(null)
-  }
-
-  return (
-    <div className="page">
-      <div className="stats3">
-        <div><b>{counts.in}</b><span>수련 중</span></div>
-        <div><b>{counts.out}</b><span>하원</span></div>
-        <div><b>{counts.none - absentCount}</b><span>미등원{absentCount ? ` (결석 ${absentCount})` : ''}</span></div>
-      </div>
-      <div className="toolbar">
-        <button className="primary" onClick={onKiosk}>📟 출석 태블릿 화면 열기</button>
-        <input className="search tool-search" placeholder="🔍 이름 또는 출석번호 검색" value={q} onChange={(e) => setQ(e.target.value)} />
-      </div>
-      <div className="pills">
-        {groups.map((g) => <button key={g} className={g === group ? 'pill on' : 'pill'} onClick={() => setGroup(g)}>{g}</button>)}
-      </div>
-      {list.length === 0 && <p className="muted center">학생이 없습니다. 학생 탭에서 등록하세요.</p>}
-      <ul className="list">
-        {list.map((s) => {
-          const st = statusOf(s.id, today)
-          return (
-            <li key={s.id}>
-              <button className="row-btn" onClick={() => setOpen(open === s.id ? null : s.id)}>
-                <span className="grow">
-                  <b>{s.name}</b> <span className="muted small">{s.group_name} · {s.code}</span>
-                </span>
-                {st.s === 'none' && s.id in absent ? (
-                  <span className="status absent" title={absent[s.id]}>{absent[s.id] || '결석'}</span>
-                ) : (
-                  <span className={`status ${st.s}`}>
-                    {st.s === 'none' ? '미등원' : st.s === 'in' ? `등원 ${hhmm(st.inAt!)}` : `하원 ${hhmm(st.outAt!)}`}
-                  </span>
-                )}
-              </button>
-              {open === s.id && (
-                <div className="row-actions">
-                  <button className="choice-sm in" disabled={busy} onClick={() => check(s, 'in')}>등원 체크</button>
-                  <button className="choice-sm out" disabled={busy} onClick={() => check(s, 'out')}>하원 체크</button>
-                </div>
-              )}
-            </li>
-          )
-        })}
-      </ul>
-    </div>
-  )
-}
 
 /* ---------------- 학생 관리 ---------------- */
 
@@ -263,7 +174,9 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
   const base = base0
     .filter((s) => group === '전체' || (s.group_name || '미지정') === group)
     .filter((s) => grade === '전체' || gradeOf(s) === grade)
-  const sessions = ['전체', ...[1, 2, 3, 4, 5, 6].filter((n) => base.some((s) => s.session_no === n)).map((n) => `${n}부`), ...(base.some((s) => !s.session_no) ? ['미지정'] : []), '차량', '국기원']
+  // 이 부에 오는 학생: 기본 부이거나, 어떤 요일에 그 부로 오는 학생
+  const inSess = (s: StudentFull, n: number): boolean => s.session_no === n || Object.values(s.day_sessions ?? {}).includes(n)
+  const sessions = ['전체', ...[1, 2, 3, 4, 5, 6].filter((n) => base.some((s) => inSess(s, n))).map((n) => `${n}부`), ...(base.some((s) => !s.session_no) ? ['미지정'] : []), '차량', '국기원']
   const qq = q.trim(), ql = qq.toLowerCase(), qDigits = qq.replace(/\D/g, '')
   // 검색: 학생 정보 + 보호자 이름·전화번호·관계 + 입금자명
   const why = (s: StudentFull): string | null => {
@@ -278,7 +191,7 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
   }
   const direct = base
     .filter((s) =>
-      session === '전체' ? true : session === '미지정' ? !s.session_no : session === '차량' ? s.shuttle_use : session === '국기원' ? !!s.temp_class : s.session_no === Number(session[0]))
+      session === '전체' ? true : session === '미지정' ? !s.session_no : session === '차량' ? s.shuttle_use : session === '국기원' ? !!s.temp_class : inSess(s, Number(session[0])))
     .filter((s) => why(s) !== null)
   // 형제자매도 함께 (검색했을 때)
   const shown = new Set(direct.map((s) => s.id))
@@ -302,7 +215,7 @@ function StudentsTab({ students, reload }: { students: Student[]; reload(): Prom
       <div className="pills">
         {sessions.map((g) => (
           <button key={g} className={g === session ? 'pill on' : 'pill'} onClick={() => setSession(g)}>
-            {g}<span className="pill-count">{g === '전체' ? base.length : g === '미지정' ? base.filter((s) => !s.session_no).length : g === '차량' ? base.filter((s) => s.shuttle_use).length : g === '국기원' ? base.filter((s) => s.temp_class).length : base.filter((s) => s.session_no === Number(g[0])).length}</span>
+            {g}<span className="pill-count">{g === '전체' ? base.length : g === '미지정' ? base.filter((s) => !s.session_no).length : g === '차량' ? base.filter((s) => s.shuttle_use).length : g === '국기원' ? base.filter((s) => s.temp_class).length : base.filter((s) => inSess(s, Number(g[0]))).length}</span>
           </button>
         ))}
       </div>

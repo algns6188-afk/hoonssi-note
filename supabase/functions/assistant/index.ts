@@ -26,7 +26,7 @@ const CORS = {
 const json = (v: unknown, status = 200): Response =>
   new Response(JSON.stringify(v), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
-type ActionType = 'record_payment' | 'create_invoice' | 'cancel_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'student_add' | 'student_update' | 'todo_add' | 'memo_add' | 'note'
+type ActionType = 'record_payment' | 'create_invoice' | 'cancel_invoice' | 'attendance' | 'absence' | 'add_payer' | 'ride' | 'student_add' | 'student_update' | 'todo_add' | 'memo_add' | 'event_add' | 'note'
 interface Action {
   type: ActionType
   student_ids: string[]
@@ -44,6 +44,7 @@ interface Action {
   changes?: { field: string; value: string }[]   // 학생 등록·정보 바꾸기
   absence_kind?: string                          // absent·sick·trip·early
   todo_scope?: string                            // shared(도장 공통)·mine(나만)
+  end_date?: string | null                       // event_add: 여러 날 일정이면 끝나는 날
   summary: string
 }
 
@@ -65,9 +66,9 @@ const SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['type', 'student_ids', 'item_name', 'period', 'amount', 'method', 'payer_name', 'kind', 'date', 'time', 'reason', 'note', 'ride', 'changes', 'absence_kind', 'todo_scope', 'summary'],
+        required: ['type', 'student_ids', 'item_name', 'period', 'amount', 'method', 'payer_name', 'kind', 'date', 'time', 'reason', 'note', 'ride', 'changes', 'absence_kind', 'todo_scope', 'end_date', 'summary'],
         properties: {
-          type: { type: 'string', enum: ['record_payment', 'create_invoice', 'cancel_invoice', 'attendance', 'absence', 'add_payer', 'ride', 'student_add', 'student_update', 'todo_add', 'memo_add', 'note'] },
+          type: { type: 'string', enum: ['record_payment', 'create_invoice', 'cancel_invoice', 'attendance', 'absence', 'add_payer', 'ride', 'student_add', 'student_update', 'todo_add', 'memo_add', 'event_add', 'note'] },
           student_ids: { type: 'array', items: { type: 'string' } },
           item_name: nullable({ type: 'string' }),
           period: nullable({ type: 'string', description: 'YYYY-MM (수련비처럼 달이 있는 항목만)' }),
@@ -101,7 +102,8 @@ const SCHEMA = {
             }
           },
           absence_kind: { type: 'string', enum: ['', 'absent', 'sick', 'trip', 'early'], description: 'absence 일 때: absent=결석, sick=병가, trip=체험학습, early=조퇴. 다른 작업이면 ""' },
-          todo_scope: { type: 'string', enum: ['', 'shared', 'mine'], description: 'todo_add·memo_add 일 때: shared=도장 공통, mine=나만 보기. 말이 없으면 shared' },
+          todo_scope: { type: 'string', enum: ['', 'shared', 'mine'], description: 'todo_add·memo_add·event_add 일 때: shared=도장 공통, mine=나만 보기. 말이 없으면 shared' },
+          end_date: nullable({ type: 'string', description: 'event_add 이고 여러 날 일정일 때 끝나는 날 YYYY-MM-DD. 하루 일정이면 null' }),
           summary: { type: 'string', description: '이 작업 한 줄 설명. 예: 김민준 11월 수련비 150,000원 납부 완료 (계좌이체)' }
         }
       }
@@ -125,6 +127,7 @@ const SYSTEM = `당신은 태권도장 관리 프로그램 "강철노트"의 입
 - absence 의 종류는 absence_kind 로: 결석 absent, 병가·아파서 sick, 체험학습·여행 trip, 조퇴 early.
 - todo_add: 할 일 등록. "매트 청소 업체 전화하기 할일 추가" → note 에 할 일 한 줄, 기한이 있으면 date, todo_scope(공통/나만).
 - memo_add: 메모 저장. "메모: 다음 달 승급심사 12명 예정" → note 에 메모 내용, todo_scope.
+- event_add: 일정(달력) 등록. "다음주 토요일 승급심사", "12/24 오후 3시 학부모 상담", "1/5~1/9 겨울방학 특강" → note 에 일정 제목, date 에 날짜, 시간을 말했으면 time(HH:MM, 오후 3시=15:00), 여러 날이면 end_date, 덧붙인 설명이 있으면 reason, todo_scope(나만 보기라고 하면 mine). "할 일"이라고 하면 todo_add, "일정·약속·행사·심사·대회·상담"처럼 날짜가 핵심이면 event_add 입니다.
 - 질문(예: "이번 달 미납자 누구야?", "오늘 결석 누구야?", "민준이 몇 부야?")이면 actions 는 빈 배열로 두고, 아래 자료를 보고 reply 에 바로 답합니다. 자료에 없는 것은 모른다고 말합니다.
 - note: 위에 해당하지 않는 내용은 note 로 그대로 기록만. reply 에서 "자동 처리하지 않는 내용이라 타임라인에 메모로 남겨요"라고 알려 주세요.
 
@@ -150,7 +153,7 @@ async function staffOf(req: Request) {
 
 async function loadContext(org: string) {
   const [s, p, i, f] = await Promise.all([
-    db.from('students').select('id,name,group_name,code,monthly_fee,active,grade,session_no,shuttle_use,school').eq('org_id', org).order('name'),
+    db.from('students').select('*').eq('org_id', org).order('name'),
     db.from('payer_names').select('student_id,name'),
     db.from('invoices').select('id,student_id,item_name,period,amount,status').eq('org_id', org).in('status', ['unpaid', 'reported']).order('created_at'),
     db.from('fee_items').select('name,default_amount,monthly').eq('org_id', org).eq('active', true).order('sort')
@@ -161,12 +164,14 @@ async function loadContext(org: string) {
     db.from('stops').select('id,name,parent_name').eq('org_id', org)
   ])
   const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
-  const [at, ab] = await Promise.all([
+  const plus = (n: number) => new Date(Date.parse(today + 'T00:00:00Z') + n * 86400_000).toISOString().slice(0, 10)
+  const [at, ab, ev] = await Promise.all([
     db.from('attendance').select('student_id,kind,at').eq('org_id', org).gte('at', new Date(`${today}T00:00:00+09:00`).toISOString()),
-    db.from('absences').select('student_id,reason,kind').eq('org_id', org).eq('date', today)
+    db.from('absences').select('student_id,reason,kind').eq('org_id', org).eq('date', today),
+    db.from('dojang_events').select('title,day,end_day,at_time').eq('org_id', org).is('owner', null).gte('day', plus(-7)).lte('day', plus(60)).order('day')
   ])
   return { students: s.data ?? [], payers: p.data ?? [], invoices: i.data ?? [], items: f.data ?? [], runs: r.data ?? [], runStops: rs.data ?? [], stops: st.data ?? [],
-    todayAtt: at.data ?? [], todayAbs: ab.data ?? [] }
+    todayAtt: at.data ?? [], todayAbs: ab.data ?? [], events: (ev.data ?? []) as { title: string; day: string; end_day: string | null; at_time: string | null }[] }
 }
 const KIND_KO: Record<string, string> = { to: '등원', from: '하원', mixed: '하원+등원' }
 
@@ -214,12 +219,19 @@ async function plan(text: string, org: string) {
   const nameOf = (id: string) => ctx.students.find((s) => s.id === id)?.name ?? ''
   const label = (it: { item_name: string; period: string | null }) => (it.period ? `${Number(it.period.slice(5, 7))}월 ` : '') + it.item_name
   const now = kstNow()
+  // 부: 기본 부 + 요일마다 다르면 "월1·수3"
+  const daySess = (st: Record<string, unknown>) => {
+    const base = st.session_no ? `${st.session_no}부` : '-'
+    const m = (st.day_sessions ?? {}) as Record<string, number>
+    const diff = Object.entries(m).filter(([, n]) => n && n !== st.session_no)
+    return diff.length ? `${base} (요일별 ${diff.map(([d, n]) => `${d}${n}부`).join('·')})` : base
+  }
 
   const context = [
     `오늘: ${kstDate()} (${KDAY[now.getUTCDay()]}요일) ${now.toISOString().slice(11, 16)}`,
     '',
     '학생 목록 (id | 이름 | 부 | 학년 | 수업 | 차량 | 월 수련비 | 출석번호 | 예금주명 | 상태):',
-    ...ctx.students.map((s) => `${s.id} | ${s.name} | ${s.group_name || '-'} | ${s.grade || '-'} | ${s.session_no ? s.session_no + '부' : '-'} | ${s.shuttle_use ? '차량' : '-'} | ${s.monthly_fee ?? '-'} | ${s.code} | ${payersOf(s.id).join(', ') || '-'} | ${s.active ? '재원' : '퇴관'}`),
+    ...ctx.students.map((s) => `${s.id} | ${s.name} | ${s.group_name || '-'} | ${s.grade || '-'} | ${daySess(s)} | ${s.shuttle_use ? '차량' : '-'} | ${s.monthly_fee ?? '-'} | ${s.code} | ${payersOf(s.id).join(', ') || '-'} | ${s.active ? '재원' : '퇴관'}`),
     '',
     `오늘 출결: 등원 ${new Set(ctx.todayAtt.filter((x) => x.kind === 'in').map((x) => x.student_id)).size}명 · 하원 ${new Set(ctx.todayAtt.filter((x) => x.kind === 'out').map((x) => x.student_id)).size}명`,
     `오늘 결석·병가 등: ${ctx.todayAbs.map((x) => `${nameOf(x.student_id)}(${({ sick: '병가', trip: '체험학습', early: '조퇴' } as Record<string, string>)[x.kind ?? ''] ?? '결석'}${x.reason ? ' ' + x.reason : ''})`).join(', ') || '없음'}`,
@@ -229,6 +241,9 @@ async function plan(text: string, org: string) {
     '',
     '청구 항목 (이름 | 기본 금액 | 매달):',
     ...ctx.items.map((i) => `${i.name} | ${i.default_amount} | ${i.monthly ? '예' : '아니오'}`),
+    '',
+    '도장 일정 (지난 7일~앞으로 60일):',
+    ...(ctx.events.length ? ctx.events.map((e) => `${e.day}${e.end_day && e.end_day !== e.day ? '~' + e.end_day : ''}${e.at_time ? ' ' + String(e.at_time).slice(0, 5) : ''} ${e.title}`) : ['(없음)']),
     '',
     '운행 목록 (운행 이름 [종류]: 정류장들):',
     ...ctx.runs.map((r) => `${r.name} [${KIND_KO[r.kind] ?? r.kind}]: ${ctx.runStops.filter((x) => x.run_id === r.id).sort((a, b) => String(a.at_time).localeCompare(String(b.at_time)))
@@ -247,7 +262,7 @@ async function plan(text: string, org: string) {
   out.actions = out.actions
     .map((a) => ({ ...a, student_ids: a.student_ids.filter((id) => ids.has(id)) }))
     // 학생이 없어도 되는 작업(메모·신규 등록·할 일·메모 등록)은 그대로 두고, 나머지는 학생이 있어야 해요
-    .filter((a) => ['note', 'student_add', 'todo_add', 'memo_add'].includes(a.type) || a.student_ids.length > 0)
+    .filter((a) => ['note', 'student_add', 'todo_add', 'memo_add', 'event_add'].includes(a.type) || a.student_ids.length > 0)
   return { ...out, ai: ai.provider, students: Object.fromEntries(ctx.students.map((s) => [s.id, s.name])) }
 }
 
@@ -484,7 +499,7 @@ async function run(actions: Action[], text: string, member: { user_id: string; o
   for (const a of actions) {
     const sids = a.student_ids.filter((id) => ids.has(id))
     try {
-      const noStudent = ['note', 'student_add', 'todo_add', 'memo_add'].includes(a.type)
+      const noStudent = ['note', 'student_add', 'todo_add', 'memo_add', 'event_add'].includes(a.type)
       if (!noStudent && !sids.length) throw new Error('학생을 찾지 못했어요')
       if (noStudent && a.type !== 'note') { await solo(a); results.push({ summary: a.summary, ok: true }); continue }
       for (const sid of sids) await one(a, sid)
@@ -669,6 +684,18 @@ async function run(actions: Action[], text: string, member: { user_id: string; o
         source: 'ai', created_by: member.user_id
       })
       if (r.error) throw new Error(/dojang_todos/.test(r.error.message) ? '할 일 기능 설치 전이에요 (schema-v29)' : r.error.message)
+    }
+    if (a.type === 'event_add') {
+      const title = (a.note ?? a.summary ?? '').trim()
+      if (!title) throw new Error('일정 제목이 없어요')
+      const isDay = (d: string | null | undefined) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d)
+      if (!isDay(a.date)) throw new Error('일정 날짜를 알 수 없어요')
+      const end = isDay(a.end_date) && a.end_date! > a.date! ? a.end_date : null
+      const r = await db.from('dojang_events').insert({
+        org_id: org, owner: a.todo_scope === 'mine' ? member.user_id : null, title: title.slice(0, 200), day: a.date, end_day: end,
+        at_time: a.time && /^\d{1,2}:\d{2}$/.test(a.time) ? a.time : null, memo: (a.reason ?? '').trim().slice(0, 1000), created_by: member.user_id
+      })
+      if (r.error) throw new Error(/dojang_events/.test(r.error.message) ? '일정 기능 설치 전이에요 (schema-v31)' : r.error.message)
     }
   }
 

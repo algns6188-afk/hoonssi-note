@@ -1193,3 +1193,28 @@ button:focus-visible, a:focus-visible, [data-kbd]:focus-visible, [role=button]:f
   .m-head .grow .m-title { font-size: 18px; white-space: nowrap; }
   .m-head .grow .muted.small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 12px; }
 }
+/* 학생 정보: 출석 요일 · 그날 부 */
+.day-grid { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.dg-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.dg-day { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
+.dg-day .pill { width: 100%; min-height: 40px; }
+.dg-day select { width: 100%; min-height: 36px; padding: 2px 4px; font-size: 13px; text-align: center; }
+.dg-day.diff select { border-color: #7c3aed; background: #f5f0ff; color: #5b21b6; font-weight: 700; }
+/* 오늘 출석: 부별 보기 · 바로 상태 바꾸기 */
+.stats4 { grid-template-columns: repeat(4, 1fr) !important; }
+.sess-pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.sess-pills .pill { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; }
+.sess-pills .sess-time { font-size: 12px; opacity: .75; font-weight: 500; }
+.sess-pills .pill.now:not(.on) { border-color: #f0b429; background: #fff8e1; }
+.now-tag { font-style: normal; font-size: 11px; font-weight: 800; color: #b45309; background: #fde68a; border-radius: 999px; padding: 1px 6px; }
+.pill.on .now-tag { color: #1b2232; }
+.tb-sec { margin-top: 10px; }
+.tb-sec-title { font-size: 15px; margin: 6px 2px; }
+.st-actions { flex-wrap: wrap; }
+.st-btn { flex: 1 1 calc(25% - 8px); min-height: 42px; font-weight: 700; padding: 6px 4px; }
+.st-btn.on { outline: 3px solid #1b2232; outline-offset: 1px; }
+.st-btn.st-in { background: var(--in-soft); color: var(--in); border-color: transparent; }
+.st-btn.st-out, .st-btn.st-early { background: var(--out-soft); color: var(--out); border-color: transparent; }
+.st-btn.st-absent, .st-btn.st-sick, .st-btn.st-trip { background: #fdecea; color: #b42318; border-color: transparent; }
+.tb-group { width: auto; min-height: 40px; }
+.tb-more { display: block; margin: 12px auto; }
