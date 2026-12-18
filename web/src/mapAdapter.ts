@@ -78,10 +78,21 @@ function naverMap(el: HTMLElement, center: LL, zoom: number): MapAdapter {
     },
     onClick: (cb) => { N.Event.addListener(map, 'click', (e: any) => cb(e.coord.lat(), e.coord.lng())) },
     handle: (ll, html, size, o) => {
-      const m = new N.Marker({ position: P(ll), map, draggable: !!o.onMove, clickable: true, zIndex: o.z ?? 900, icon: { content: html, anchor: new N.Point(size / 2, size / 2) } })
-      let dragged = 0
+      const wrap = document.createElement('div'); wrap.innerHTML = html
+      const node = (wrap.firstElementChild as HTMLElement | null) ?? wrap
+      const m = new N.Marker({ position: P(ll), map, draggable: !!o.onMove, clickable: true, zIndex: o.z ?? 900, icon: { content: node, anchor: new N.Point(size / 2, size / 2) } })
+      // 막 생긴 점은 0.5초 동안 누름을 무시해요: 폰에서 지도를 눌러 점을 찍으면 같은 손가락 터치가
+      // 바로 그 자리에 생긴 점까지 눌러서 찍자마자 지워지는 일이 있어요.
+      let dragged = Date.now() + 100, lastTap = 0
+      const tap = (): void => { const now = Date.now(); if (now - dragged <= 400 || now - lastTap < 400) return; lastTap = now; o.onTap!() }
       if (o.onMove) N.Event.addListener(m, 'dragend', () => { dragged = Date.now(); const q = m.getPosition(); o.onMove!([q.lat(), q.lng()]) })
-      if (o.onTap) N.Event.addListener(m, 'click', () => { if (Date.now() - dragged > 400) o.onTap!() })
+      if (o.onTap) {
+        N.Event.addListener(m, 'click', tap)
+        // 폰: 끌 수 있는 점은 네이버 지도가 터치를 가져가서 click 이 안 와요 → 짧게 콕 누른 걸 직접 알아봐요
+        let sx = 0, sy = 0, st = 0
+        node.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now() }, { passive: true })
+        node.addEventListener('touchend', (e) => { const t = e.changedTouches[0]; if (st && Date.now() - st < 500 && Math.hypot(t.clientX - sx, t.clientY - sy) < 10) tap(); st = 0 }, { passive: true })
+      }
       return { setPos: (p) => m.setPosition(P(p)), remove: () => m.setMap(null) }
     },
     destroy: () => { try { map.destroy() } catch { /* 없음 */ } }
@@ -112,7 +123,8 @@ function osmMap(el: HTMLElement, center: LL, zoom: number): MapAdapter {
     handle: (ll, html, size, o) => {
       const m = L.marker(ll, { icon: L.divIcon({ className: '', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] }), draggable: !!o.onMove, zIndexOffset: o.z ?? 900, bubblingMouseEvents: false }).addTo(map)
       if (o.onMove) m.on('dragend', () => { const q = m.getLatLng(); o.onMove!([q.lat, q.lng]) })
-      if (o.onTap) m.on('click', (e) => { L.DomEvent.stopPropagation(e); o.onTap!() })
+      const born = Date.now()
+      if (o.onTap) m.on('click', (e) => { L.DomEvent.stopPropagation(e); if (Date.now() - born > 500) o.onTap!() })
       return { setPos: (p) => m.setLatLng(p), remove: () => m.remove() }
     },
     destroy: () => map.remove()

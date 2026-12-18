@@ -960,6 +960,11 @@ export function AreaEditor({ data, place, orgId, onSaved, big }: { data: Shuttle
     setMode(m); setEditId(a?.id ?? null); setPtsRaw(a ? [...a.points] : []); setHist([])
     setName(a?.name ?? ''); setShowParents(a?.show_parents ?? true); setErr(null)
     if (a && map) map.fit(a.points)
+    // 폰에서는 지도가 화면 아래에 있으니, 그리기를 시작하면 지도가 보이게 내려 줘요
+    window.setTimeout(() => {
+      const r = box.current?.getBoundingClientRect()
+      if (r && (r.top < 60 || r.bottom > window.innerHeight - 70)) box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }, 60)
   }
   const cancel = (): void => { setMode(null); setEditId(null); setPtsRaw([]); setHist([]) }
   const undo = (): void => { if (!hist.length) return; setPtsRaw(hist[hist.length - 1]); setHist(hist.slice(0, -1)) }
