@@ -330,7 +330,7 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
         </label>
       ))}
 
-      <div className="gb-save">
+      <div className={`gb-save ${dirty ? 'pending' : ''}`}>
         <button className="primary big" disabled={busy || (!dirty && !!cur)} onClick={save}>{busy ? '…' : cur ? `${mLabel(month)} 기록 저장` : `${mLabel(month)} 기록 새로 저장`}</button>
         {cur && <button className="ghost danger small-btn" disabled={busy} onClick={remove}>이 달 기록 지우기</button>}
         {dirty && <span className="tiny warn-text">저장하지 않은 변경이 있어요</span>}

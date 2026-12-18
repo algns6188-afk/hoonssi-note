@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase, errText } from '../supabase'
 
 interface Action {
@@ -175,9 +175,24 @@ export default function AssistantBox(): JSX.Element {
 /** 오른쪽 아래 🤖 버튼 → AI 비서 패널 (화면 위를 차지하지 않게) */
 export function AssistantFab(): JSX.Element {
   const [open, setOpen] = useState(false)
+  // 아래로 내리는 동안엔 숨겨서 표·버튼을 가리지 않고, 위로 올리거나 멈추면 다시 보임
+  const [tucked, setTucked] = useState(false)
+  useEffect(() => {
+    let last = window.scrollY, timer = 0
+    const onScroll = (): void => {
+      const y = window.scrollY
+      if (y > last + 8 && y > 120) setTucked(true)
+      else if (y < last - 8) setTucked(false)
+      last = y
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setTucked(false), 1800)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => { window.removeEventListener('scroll', onScroll); window.clearTimeout(timer) }
+  }, [])
   return (
     <>
-      <button className="as-fab" onClick={() => setOpen(true)} title="AI 비서: 적으면 정리해서 처리해요">🤖<span>AI 비서</span></button>
+      <button className={`as-fab ${tucked ? 'tucked' : ''}`} aria-label="AI 비서 열기" onClick={() => setOpen(true)} title="AI 비서: 적으면 정리해서 처리해요">🤖<span>AI 비서</span></button>
       {open && (
         <div className="sheet-bg" onClick={() => setOpen(false)}>
           <div className="sheet as-sheet" onClick={(e) => e.stopPropagation()}>

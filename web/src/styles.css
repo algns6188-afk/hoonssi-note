@@ -1,5 +1,5 @@
 :root {
-  --bg: #f4f5f8; --panel: #fff; --line: #e3e6ec; --text: #1b2232; --muted: #6b7280;
+  --bg: #f4f5f8; --panel: #fff; --line: #e3e6ec; --text: #1b2232; --muted: #596273;
   --brand: #2f5bea; --brand-soft: #e8eefe; --side: #17203a;
   --in: #0e8a5f; --in-soft: #e2f5ee; --out: #6d4ad1; --out-soft: #eee8fc; --none: #9aa1ad;
   --danger: #d92d20;
@@ -668,7 +668,7 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 
 /* ---------- 관리자: 벤토 ---------- */
 .mobile.admin {
-  --bg: #eceef1; --panel: #ffffff; --line: #e1e4ea; --text: #1d2433; --muted: #7a8394;
+  --bg: #eceef1; --panel: #ffffff; --line: #e1e4ea; --text: #1d2433; --muted: #5b6474;
   --brand: #1d2433; --brand-soft: #e3e6ee; --side: #1d2433;
   --lime: #d8f26b; --lime-ink: #3d4a00; --orange: #ff7a45;
   font-family: 'Noto Sans KR', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
@@ -706,8 +706,8 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 
 /* ---------- 학부모: 소프트 파스텔 ---------- */
 .mobile.parent {
-  --bg: #fffaf3; --panel: #ffffff; --line: #f0e4d6; --text: #3b3530; --muted: #8a7f75;
-  --brand: #ff7a59; --brand-soft: #ffe9df; --in: #2f8f55; --in-soft: #e5f4ea; --out: #5b6bd6; --out-soft: #e8edff;
+  --bg: #fffaf3; --panel: #ffffff; --line: #f0e4d6; --text: #3b3530; --muted: #6b6158;
+  --brand: #d9481f; --brand-soft: #ffe9df; --in: #2f8f55; --in-soft: #e5f4ea; --out: #5b6bd6; --out-soft: #e8edff;
   font-family: 'Gowun Dodum', 'Noto Sans KR', 'Apple SD Gothic Neo', system-ui, sans-serif;
   background: var(--bg); min-height: 100vh;
 }
@@ -1088,3 +1088,33 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 .gb-rank th .link-btn { display: inline; margin: 0; padding: 0; font-weight: 700; color: var(--brand); }
 .gb-rank small { font-weight: 800; }
 .gb-side .search { margin: 0; }
+/* AI 비서 버튼: 내리는 동안 숨김 + 페이지 끝이 버튼에 가리지 않게 여백 */
+.as-fab { transition: transform .2s ease, opacity .2s ease; }
+.as-fab.tucked { transform: translateY(140%); opacity: 0; pointer-events: none; }
+@media (min-width: 900px) { .as-fab.tucked { transform: translateX(140%); } }
+@media (prefers-reduced-motion: reduce) { .as-fab { transition: none; } }
+@media (min-width: 900px) { .mobile.admin .page { padding-bottom: 76px; } }
+
+/* 일별 출석부: 폰은 카드, PC·인쇄는 표 */
+.att-day-cards { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.adc { display: flex; align-items: center; gap: 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.adc-main { flex: 1; min-width: 0; }
+.adc-main b { font-size: 16px; }
+.adc-times { color: #374151; margin-top: 2px; }
+.adc .att-sel { flex: 0 0 auto; width: auto; max-width: 42%; min-width: 96px; min-height: 44px; font-size: 15px; border-radius: 10px; padding: 0 10px; }
+.adc.adc-absent, .adc.adc-sick { background: #fff7f5; }
+.adc.adc-in { border-left: 4px solid #4f8a2a; } .adc.adc-out { border-left: 4px solid #5b8fc9; }
+@media (min-width: 900px) { .att-day-cards { display: none; } }
+@media (max-width: 899px) { .att-day-table { display: none; } }
+@media print { .att-day-cards { display: none !important; } .att-day-table { display: block !important; } }
+/* 입시 기록부: 고친 내용이 있으면 저장 바를 화면 아래에 고정 */
+.gb-save.pending { position: sticky; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 4; background: #fffbea; border: 2px solid #f0b429; border-radius: 14px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.12); }
+@media (min-width: 900px) { .gb-save.pending { bottom: 16px; } }
+.gb-save.pending .warn-text { font-weight: 700; color: #92400e; }
+/* PC에서도 AI 비서 버튼을 작은 동그라미로 (마우스를 올리면 이름이 펼쳐짐) */
+@media (min-width: 900px) {
+  .as-fab { gap: 0; width: 56px; height: 56px; padding: 0; justify-content: center; font-size: 24px; }
+  .as-fab span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width .2s ease; }
+  .as-fab:hover, .as-fab:focus-visible { width: auto; padding: 0 16px; gap: 6px; }
+  .as-fab:hover span, .as-fab:focus-visible span { max-width: 80px; }
+}

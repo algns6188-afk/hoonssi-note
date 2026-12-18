@@ -222,7 +222,25 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
         <button onClick={exportCsv}>📥 엑셀출력</button>
         <button onClick={() => window.print()}>🖨 프린트출력</button>
       </div>
-      <div className="bt-wrap">
+      {/* 폰: 이름 + 상태를 한 줄에 크게 (표는 PC·인쇄용) */}
+      <ul className="att-day-cards">
+        {rows.map((r) => (
+          <li key={r.s.id} className={`adc adc-${r.st}`}>
+            <div className="adc-main">
+              <b>{r.s.name}</b> <span className="muted small">{sessionName(r.s)}{r.s.session_no && SESSION_TIMES[r.s.session_no] ? ` ${SESSION_TIMES[r.s.session_no]}` : ''}</span>
+              <div className="muted tiny">{[r.s.group_name, (r.s.school ?? '').replace(/등학교$/, ''), r.s.grade].filter(Boolean).join(' · ')}</div>
+              {(r.inAt || r.outAt || r.reason) && (
+                <div className="tiny adc-times">{r.inAt ? `등원 ${kstTime(r.inAt)}` : ''}{r.outAt ? ` · 하원 ${kstTime(r.outAt)}` : ''}{r.reason ? ` · ${r.reason}` : ''}</div>
+              )}
+            </div>
+            <select className={`att-sel att-${r.st}`} aria-label={`${r.s.name} 출결 상태`} disabled={busy === r.s.id} value={r.st} onChange={(e) => change(r.s, e.target.value as DayStatus)}>
+              {(Object.keys(ST) as DayStatus[]).map((k) => <option key={k} value={k}>{ST[k]}</option>)}
+            </select>
+          </li>
+        ))}
+        {!rows.length && <li className="muted center">해당하는 학생이 없어요.</li>}
+      </ul>
+      <div className="bt-wrap att-day-table">
         <table className="bt-table att-day">
           <thead>
             <tr><th>NO</th><th>반</th><th>부</th><th>학교</th><th>학년</th><th>이름</th><th>상태</th><th>부모1</th><th>부모2</th><th>등원</th><th>하원</th><th>비고</th></tr>
@@ -239,7 +257,7 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
                   <td>{r.s.grade}</td>
                   <td className="bt-name">{r.s.name}</td>
                   <td>
-                    <select className={`att-sel att-${r.st}`} disabled={busy === r.s.id} value={r.st} onChange={(e) => change(r.s, e.target.value as DayStatus)}>
+                    <select className={`att-sel att-${r.st}`} aria-label={`${r.s.name} 출결 상태`} disabled={busy === r.s.id} value={r.st} onChange={(e) => change(r.s, e.target.value as DayStatus)}>
                       {(Object.keys(ST) as DayStatus[]).map((k) => <option key={k} value={k}>{ST[k]}</option>)}
                     </select>
                   </td>
