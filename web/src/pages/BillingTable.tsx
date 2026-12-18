@@ -455,7 +455,8 @@ export function ReceiptSheet({ invoice: i, studentName, defaultNo, onClose }: { 
   }
   const clearMark = async (): Promise<void> => {
     if (!window.confirm('발급 표시를 지울까요? (국세청 발급 취소는 단말기·홈택스에서 직접 해야 해요)')) return
-    await supabase.from('invoices').update({ receipt_issued: false, receipt_approval: '', receipt_at: null, receipt_how: '' }).eq('id', i.id)
+    const { error } = await supabase.from('invoices').update({ receipt_issued: false, receipt_approval: '', receipt_at: null, receipt_how: '' }).eq('id', i.id)
+    if (error) return setMsg('발급 표시를 지우지 못했어요: ' + errText(error))
     onClose()
   }
 

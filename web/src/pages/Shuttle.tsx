@@ -326,7 +326,7 @@ export default function ShuttleTab({ students, member }: { students: Student[]; 
                   const rr = ridersView(data, rs, run, day, date)
                   const st = stopOf(rs.stop_id)
                   return (
-                    <li key={rs.id} onClick={() => setEdit({ run, rs })}>
+                    <li tabIndex={0} role="button" data-kbd key={rs.id} onClick={() => setEdit({ run, rs })}>
                       <span className="rt">{hm(rs.at_time)}</span>
                       <div className="grow">
                         <b>{st?.name}</b> {st?.address && <span className="muted small">{st.address}</span>}
@@ -420,7 +420,8 @@ function RunStopSheet({ data, run, rs, students, member, onClose, onSaved }: {
         if ((days || null) !== rs.weekdays) changes.push(`요일 ${rs.weekdays ?? '매일'} → ${days || '매일'}`)
       }
       for (const o of orig.filter((o) => !rides.some((r) => r.id === o.id))) {
-        await supabase.from('ride_assignments').delete().eq('id', o.id)
+        const x = await supabase.from('ride_assignments').delete().eq('id', o.id)
+        if (x.error) throw x.error
         changes.push(`${nameOf(o.student_id)} 빠짐`)
       }
       for (const r of rides) {
@@ -430,7 +431,8 @@ function RunStopSheet({ data, run, rs, students, member, onClose, onSaved }: {
           if (x.error) throw x.error
           changes.push(`${nameOf(r.student_id)} ${r.action === 'board' ? '승차' : '하차'} 추가${r.weekdays ? `(${r.weekdays})` : ''}`)
         } else if (o.action !== r.action || (o.weekdays ?? '') !== (r.weekdays ?? '')) {
-          await supabase.from('ride_assignments').update({ action: r.action, weekdays: r.weekdays || null }).eq('id', r.id)
+          const x = await supabase.from('ride_assignments').update({ action: r.action, weekdays: r.weekdays || null }).eq('id', r.id)
+          if (x.error) throw x.error
           changes.push(`${nameOf(r.student_id)} ${o.weekdays ?? '매일'} → ${r.weekdays || '매일'}`)
         }
       }
@@ -638,7 +640,7 @@ function StopsSheet({ data, member, onClose, onSaved }: { data: ShuttleData; mem
               {geo && geo.fails.length > 0 && (
                 <ul className="plain geo-fails">
                   {geo.fails.map(({ s: st, why }) => (
-                    <li key={st.id} onClick={() => pick(st)}><b>{st.name}</b> <span className="muted small">{st.address || ''} · {why}</span> <span className="small">→ 지도에서 찍기</span></li>
+                    <li tabIndex={0} role="button" data-kbd key={st.id} onClick={() => pick(st)}><b>{st.name}</b> <span className="muted small">{st.address || ''} · {why}</span> <span className="small">→ 지도에서 찍기</span></li>
                   ))}
                 </ul>
               )}
@@ -772,13 +774,15 @@ function VehicleBody({ vehicle, data, devices, member, onSaved }: { vehicle: Veh
   }
   const remove = async (d: Device): Promise<void> => {
     if (!window.confirm(`"${d.name}" 기기를 지울까요? 이 기기에서 오는 위치는 더 이상 받지 않아요.`)) return
-    await supabase.from('vehicle_devices').delete().eq('id', d.id)
+    const { error } = await supabase.from('vehicle_devices').delete().eq('id', d.id)
+    setMsg(error ? '기기를 지우지 못했어요: ' + errText(error) : `"${d.name}" 기기를 지웠어요.`)
     await onSaved()
   }
   const copy = (t: string): void => { void navigator.clipboard?.writeText(t).then(() => setMsg('📋 복사했어요: ' + t), () => setMsg(t)) }
   const myToken = ((): string | null => { try { return localStorage.getItem('kc-device-token') } catch { return null } })()
   const assignRun = async (runId: string, on: boolean): Promise<void> => {
-    await supabase.from('runs').update({ vehicle_id: on ? vehicle.id : null }).eq('id', runId)
+    const { error } = await supabase.from('runs').update({ vehicle_id: on ? vehicle.id : null }).eq('id', runId)
+    if (error) setMsg('운행 연결을 바꾸지 못했어요: ' + errText(error))
     await onSaved()
   }
 

@@ -319,8 +319,9 @@ export function DriverMode({ data, run, day, place, orgId, onExit }: { data: Shu
     let token: string | null = null
     try { token = localStorage.getItem('kc-device-token') } catch { /* 없음 */ }
     if (dev.state === 'other' && dev.id) {
-      await supabase.from('vehicle_devices').update({ vehicle_id: vehicleId }).eq('id', dev.id)
-      await supabase.rpc('set_device_enabled', { p_device: dev.id, p_on: true })
+      const a = await supabase.from('vehicle_devices').update({ vehicle_id: vehicleId }).eq('id', dev.id)
+      const b = a.error ? a : await supabase.rpc('set_device_enabled', { p_device: dev.id, p_on: true })
+      if (b.error) setErr('이 폰을 차량에 연결하지 못했어요: ' + errText(b.error))
       return checkDevice()
     }
     const tk = token && token.length >= 12 ? token : 'kc' + Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 18)
@@ -411,8 +412,10 @@ export function DriverMode({ data, run, day, place, orgId, onExit }: { data: Shu
     const passed = { ...trip.passed }
     if (passed[key]) delete passed[key]
     else passed[key] = new Date().toISOString()
+    const before = trip
     setTrip({ ...trip, passed })
-    await supabase.from('shuttle_trips').update({ passed }).eq('id', trip.id)
+    const { error } = await supabase.from('shuttle_trips').update({ passed }).eq('id', trip.id)
+    if (error) { setTrip(before); setErr('통과 표시를 저장하지 못했어요: ' + errText(error)) }
   }
   const end = async (): Promise<void> => {
     if (trip && !window.confirm('운행을 끝낼까요? 학부모 화면에 "운행 끝"으로 바뀌어요.')) return
@@ -472,7 +475,7 @@ export function DriverMode({ data, run, day, place, orgId, onExit }: { data: Shu
           const passed = trip?.passed[rs.id]
           const kids = ridersView(data, rs, run, day, kstDate()).filter(activeRide)
           return (
-            <li key={rs.id} className={passed ? 'done' : ''} onClick={() => togglePassed(rs)}>
+            <li tabIndex={0} role="button" data-kbd key={rs.id} className={passed ? 'done' : ''} onClick={() => togglePassed(rs)}>
               <span className="rv-dot">{passed ? '✓' : i + 1}</span>
               <div className="grow">
                 <b>{st?.name}</b> <span className="muted small">{hm(rs.at_time)}</span>
@@ -487,7 +490,7 @@ export function DriverMode({ data, run, day, place, orgId, onExit }: { data: Shu
           )
         })}
         {run.kind !== 'from' && (
-          <li className={trip?.passed.dojang_arrived ? 'done' : ''} onClick={() => togglePassed('dojang_arrived')}>
+          <li tabIndex={0} role="button" data-kbd className={trip?.passed.dojang_arrived ? 'done' : ''} onClick={() => togglePassed('dojang_arrived')}>
             <span className="rv-dot">{trip?.passed.dojang_arrived ? '✓' : '🥋'}</span>
             <div className="grow"><b>태권도장 도착</b> <span className="muted small">도장 80m 안에 오면 자동 표시</span></div>
             <span className="small">{trip?.passed.dojang_arrived ? clock(Date.parse(trip.passed.dojang_arrived)) : ''}</span>
@@ -566,7 +569,7 @@ export function PickMap({ lat, lng, onPick, onAddress }: { lat: number | null; l
       {hits && hits.length > 0 && (
         <ul className="plain map-hits">
           {hits.map((h, i) => (
-            <li key={i} onClick={() => choose(h)}>
+            <li tabIndex={0} role="button" data-kbd key={i} onClick={() => choose(h)}>
               <b>{h.name}</b> {h.category && <span className="muted tiny">{h.category}</span>}
               <div className="muted tiny">{h.address}</div>
             </li>
@@ -807,7 +810,8 @@ export function RequestSheet({ data, kids, onClose, onDone, admin, initial, orgI
                   if (error) lastErr = errText(error); else id = (row as { id: string }).id
                 }
                 if (id && nw.phone.replace(/\D/g, '').length >= 9) {
-                  await supabase.from('student_contacts').insert({ student_id: id, name: '', phone: nw.phone.trim(), relation: nw.relation.trim(), sort: 0 })
+                  const c = await supabase.from('student_contacts').insert({ student_id: id, name: '', phone: nw.phone.trim(), relation: nw.relation.trim(), sort: 0 })
+                  if (c.error) setErr('학생은 등록됐는데 전화번호 저장에 실패했어요. 학생 관리에서 다시 넣어 주세요.')
                 }
                 setBusy(false)
                 if (!id) { setErr('신입생 등록 실패: ' + lastErr); return }

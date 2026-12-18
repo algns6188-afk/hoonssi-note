@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { supabase, errText, type Member } from '../supabase'
+import { supabase, errText, type Member, deleteRows } from '../supabase'
 import { useKeep } from '../keep'
 
 /* 할 일 · 메모 — 도장 공통(관장·사범 모두) / 개인(본인만). 바로 등록 또는 AI로 분석·요약해서 등록 */
@@ -75,7 +75,8 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
   const del = async (t: Todo): Promise<void> => {
     if (!window.confirm(`"${t.title}" 을(를) 지울까요?`)) return
     setItems((xs) => xs?.filter((x) => x.id !== t.id) ?? null)
-    await supabase.from('dojang_todos').delete().eq('id', t.id)
+    const fail = await deleteRows(supabase.from('dojang_todos').delete().eq('id', t.id).select('id'))
+    if (fail) { alert('지우지 못했어요: ' + fail); load() }
   }
   const scopeChip = (t: Todo): JSX.Element => t.owner
     ? <span className="chip todo-mine">🙋 {t.owner === member.user_id ? '나' : names[t.owner] ?? '개인'}</span>

@@ -2,8 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useKeep } from '../keep'
 import {
   supabase, errText, hhmm, makeCode, todayStartIso,
-  type Attendance, type Invite, type Member, type Student, type TimelineItem
-} from '../supabase'
+  type Attendance, type Invite, type Member, type Student, type TimelineItem, deleteRows } from '../supabase'
 import { dayLabel, useI18n } from '../i18n'
 import KioskScreen from './Kiosk'
 import BillingTab, { StudentBillingSection, useBaseFee } from './AdminBilling'
@@ -406,7 +405,8 @@ function StudentSheet({ student, all, onClose, reload }: {
 
   const remove = async (): Promise<void> => {
     if (!student || !confirm(`${student.name} 학생을 완전히 삭제할까요?\n출석·수납 기록도 함께 지워집니다. 그만둔 학생은 '퇴관'으로 두는 것을 권장합니다.`)) return
-    await supabase.from('students').delete().eq('id', student.id)
+    const fail = await deleteRows(supabase.from('students').delete().eq('id', student.id).select('id'))
+    if (fail) { alert('학생을 삭제하지 못했어요: ' + fail); return }
     await reload()
     onClose()
   }
@@ -646,7 +646,8 @@ function ParentInviteSection({ students }: { students: Student[] }): JSX.Element
 
   const revoke = async (i: Invite): Promise<void> => {
     if (!confirm(`${i.code} 코드를 취소할까요?\n이미 가입한 학부모는 그대로 유지되고, 이 코드로는 더 가입할 수 없게 됩니다.`)) return
-    await supabase.from('invites').delete().eq('code', i.code)
+    const fail = await deleteRows(supabase.from('invites').delete().eq('code', i.code).select('code'))
+    if (fail) { alert('코드를 취소하지 못했어요: ' + fail); return }
     const { data: org } = await supabase.rpc('my_org')
     await supabase.from('timeline').insert({ org_id: org, kind: 'invite', summary: `${nameOf(i)} 가족 초대 코드 취소 (${i.code})` })
     if (made?.invite.code === i.code) setMade(null)

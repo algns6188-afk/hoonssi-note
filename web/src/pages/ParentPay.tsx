@@ -1,6 +1,27 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase, errText, type Student } from '../supabase'
 import { useI18n } from '../i18n'
+
+/** 결제 서버의 오류 코드를 학부모가 알아듣는 말로 (한국어 화면일 때). 다른 언어는 코드만 덧붙여요. */
+const PAY_REASON: Record<string, string> = {
+  already_paid: '이미 결제된 청구예요. 화면을 새로고침해 보세요.',
+  amount_mismatch: '금액이 바뀌었어요. 새로고침한 뒤 다시 결제해 주세요.',
+  bad_amount: '결제 금액이 올바르지 않아요. 도장에 문의해 주세요.',
+  no_invoice: '청구를 찾을 수 없어요. 새로고침해 보세요.',
+  not_allowed: '이 청구는 결제할 수 없어요. 도장에 문의해 주세요.',
+  login_required: '로그인이 만료됐어요. 다시 로그인해 주세요.',
+  easypay_off: '지금은 이 결제 방법을 쓸 수 없어요. 도장에 문의해 주세요.',
+  vbank_off: '지금은 가상계좌를 쓸 수 없어요. 다른 방법으로 결제해 주세요.',
+  no_secret: '도장의 결제 설정이 아직 안 끝났어요. 도장에 문의해 주세요.',
+  canceled: '결제가 취소됐어요.',
+  bad_request: '요청이 올바르지 않아요. 새로고침한 뒤 다시 해 주세요.',
+  bad_order: '주문 정보가 맞지 않아요. 새로고침한 뒤 다시 해 주세요.',
+  no_url: '결제 화면을 열지 못했어요. 잠시 뒤 다시 해 주세요.',
+}
+function payReason(code: string, lang: string): string {
+  if (lang !== 'ko') return code
+  return PAY_REASON[code] ?? (/^[a-z_]+$/.test(code) ? `잠시 뒤 다시 해 주세요. 계속되면 도장에 알려 주세요 (${code})` : code)
+}
 import { accountFor, copyText, isMobile, isTuition, itemLabel, tossLink, won, type BankAccount, type Invoice, type OrgBank } from '../billing'
 
 /** 학부모 화면: 납부할 내역을 골라서 한 번에 결제 (카드·토스페이·무통장·지역화폐) */
@@ -72,9 +93,9 @@ export function ParentPayments({ kids }: { kids: Student[] }): JSX.Element | nul
       if (error) {
         const ctx = (error as { context?: Response }).context
         const j = ctx ? await ctx.json().catch(() => null) : null
-        setToast(`${t.payFailed} (${j?.error ?? errText(error)})`)
-      } else setToast(t.payDone)
-      window.setTimeout(() => setToast(null), 4000)
+        setToast(j?.error === 'already_paid' ? t.payDone : `${t.payFailed} (${j?.error ? payReason(j.error, lang) : errText(error)})`)
+        window.setTimeout(() => setToast(null), 9000)
+      } else { setToast(t.payDone); window.setTimeout(() => setToast(null), 4000) }
       load()
     })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -164,7 +185,7 @@ export function ParentPayments({ kids }: { kids: Student[] }): JSX.Element | nul
                 <div className="small muted">{cur === 'tuition' ? t.payGroupTuition : t.payGroupOther} · {t.paySelected.replace('{n}', String(picked.length))}</div>
                 <b>{won(pickedSum, lang)}</b>
               </div>
-              <button className="primary big" disabled={!picked.length} onClick={() => setPaying(picked)}>💳 {t.payNow}</button>
+              <button className="primary big" disabled={!picked.length} onClick={() => { if (!bank) { flash(lang === 'ko' ? '결제 정보를 아직 못 불러왔어요. 잠시 뒤 다시 눌러 주세요.' : t.error); void load(); return } setPaying(picked) }}>💳 {t.payNow}</button>
             </div>
           )}
         </>
@@ -359,7 +380,7 @@ function PaySheet({ invoices, bank, ep, kidName, onClose, onReport, onCopied, on
       const ctx = (error as { context?: Response } | null)?.context
       const j = ctx ? await ctx.json().catch(() => null) : null
       setBusy(false)
-      setErr(`${t.payFailed} (${j?.error ?? (error ? errText(error) : 'no_url')})`)
+      setErr(`${t.payFailed} (${payReason(j?.error ?? (error ? '' : 'no_url'), lang) || errText(error)})`)
       return
     }
     location.href = (data as { url: string }).url

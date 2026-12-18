@@ -61,6 +61,8 @@ export default function App(): JSX.Element {
   const asAdmin = session?.user?.email === loginEmail(DEMO.admin)
   return (
     <LangContext.Provider value={{ lang, t, setLang }}>
+      <OfflineBar />
+      <KeyboardHelp />
       {demo && member && (
         <div className="demo-bar">
           <span>🔍 데모 화면 · 가짜 데이터 · 결제는 테스트</span>
@@ -71,4 +73,64 @@ export default function App(): JSX.Element {
       {screen}
     </LangContext.Provider>
   )
+}
+
+/** 인터넷이 끊기면 맨 위에 알려 주고, 다시 연결되면 잠깐 '다시 연결됐어요'를 보여 줘요. */
+function OfflineBar(): JSX.Element | null {
+  const [off, setOff] = useState(() => typeof navigator !== 'undefined' && navigator.onLine === false)
+  const [back, setBack] = useState(false)
+  useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | undefined
+    const down = (): void => { setOff(true); setBack(false) }
+    const up = (): void => { setOff(false); setBack(true); clearTimeout(t); t = setTimeout(() => setBack(false), 3000) }
+    window.addEventListener('offline', down); window.addEventListener('online', up)
+    return () => { window.removeEventListener('offline', down); window.removeEventListener('online', up); clearTimeout(t) }
+  }, [])
+  if (off) return <div className="net-bar off" role="alert">📡 인터넷 연결이 끊겼어요. 지금 바꾼 내용은 저장되지 않을 수 있어요.</div>
+  if (back) return <div className="net-bar on" role="status">✅ 다시 연결됐어요</div>
+  return null
+}
+
+/** 키보드로도 쓸 수 있게: Esc로 맨 위 창 닫기, 창이 열리면 창 안으로 포커스, 닫히면 원래 자리로,
+ *  data-kbd 줄은 Enter/Space로 누르기. */
+function KeyboardHelp(): null {
+  useEffect(() => {
+    const opener: Element[] = []
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') {
+        // 입력칸 안에서 누르면 먼저 칸에서만 빠져나와요 (실수로 쓰던 내용을 잃지 않게). 한 번 더 누르면 창이 닫혀요.
+        const a = document.activeElement as HTMLElement | null
+        if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) { a.blur(); return }
+        const bgs = document.querySelectorAll<HTMLElement>('.sheet-bg')
+        const top = bgs[bgs.length - 1]
+        if (top) { e.preventDefault(); top.click() }
+        return
+      }
+      const el = e.target as HTMLElement | null
+      if ((e.key === 'Enter' || e.key === ' ') && el?.hasAttribute?.('data-kbd')) { e.preventDefault(); el.click() }
+    }
+    const mo = new MutationObserver((muts) => {
+      for (const m of muts) {
+        m.addedNodes.forEach((n) => {
+          if (!(n instanceof HTMLElement)) return
+          const sh = n.matches('.sheet') ? n : n.querySelector<HTMLElement>('.sheet')
+          if (!sh || sh.hasAttribute('role')) return
+          sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.tabIndex = -1
+          const h = sh.querySelector('h2, h3'); if (h) { if (!h.id) h.id = 'dlg-' + Math.random().toString(36).slice(2, 8); sh.setAttribute('aria-labelledby', h.id) }
+          if (document.activeElement && document.activeElement !== document.body) opener.push(document.activeElement)
+          sh.focus({ preventScroll: true })
+        })
+        m.removedNodes.forEach((n) => {
+          if (n instanceof HTMLElement && (n.matches('.sheet-bg, .sheet') || n.querySelector('.sheet')) && opener.length) {
+            const o = opener.pop() as HTMLElement
+            if (o?.isConnected) o.focus({ preventScroll: true })
+          }
+        })
+      }
+    })
+    mo.observe(document.body, { childList: true, subtree: true })
+    window.addEventListener('keydown', onKey)
+    return () => { window.removeEventListener('keydown', onKey); mo.disconnect() }
+  }, [])
+  return null
 }

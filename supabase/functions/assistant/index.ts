@@ -246,7 +246,8 @@ async function plan(text: string, org: string) {
   // 목록에 없는 학생 id 는 버림 (안전장치)
   out.actions = out.actions
     .map((a) => ({ ...a, student_ids: a.student_ids.filter((id) => ids.has(id)) }))
-    .filter((a) => a.type === 'note' || a.student_ids.length > 0)
+    // 학생이 없어도 되는 작업(메모·신규 등록·할 일·메모 등록)은 그대로 두고, 나머지는 학생이 있어야 해요
+    .filter((a) => ['note', 'student_add', 'todo_add', 'memo_add'].includes(a.type) || a.student_ids.length > 0)
   return { ...out, ai: ai.provider, students: Object.fromEntries(ctx.students.map((s) => [s.id, s.name])) }
 }
 

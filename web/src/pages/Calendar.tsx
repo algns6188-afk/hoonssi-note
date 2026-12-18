@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { supabase, errText, type Member, type Student } from '../supabase'
+import { supabase, errText, type Member, type Student, deleteRows } from '../supabase'
 import { useKeep } from '../keep'
 import type { StudentFull } from './StudentForm'
 import { holidaysBetween, loadExtraHolidays } from '../holidays'
@@ -96,7 +96,8 @@ export default function CalendarTab({ students, member }: { students: Student[];
   const del = async (ev: Ev): Promise<void> => {
     if (!window.confirm(`"${ev.title}" 일정을 지울까요?`)) return
     setEvents((xs) => xs?.filter((x) => x.id !== ev.id) ?? null)
-    await supabase.from('dojang_events').delete().eq('id', ev.id)
+    const fail = await deleteRows(supabase.from('dojang_events').delete().eq('id', ev.id).select('id'))
+    if (fail) { alert('일정을 지우지 못했어요: ' + fail); load() }
   }
   const label = (it: Item): string => it.kind === 'event' ? `${it.ev.important ? '⭐ ' : ''}${it.ev.at_time ? hm(it.ev.at_time) + ' ' : ''}${it.ev.title}`
     : it.kind === 'birthday' ? `🎂 ${it.name}` : `📋 ${it.title}`

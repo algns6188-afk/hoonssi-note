@@ -106,13 +106,15 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
     // 보호자 연락처: 바뀐 것만 반영
     const keep = contacts.filter((c) => c.name.trim() || c.phone.trim())
     const removed = loadedContacts.filter((o) => !keep.some((c) => c.id === o.id))
-    if (removed.length) await supabase.from('student_contacts').delete().in('id', removed.map((c) => c.id!))
+    const fails: string[] = []
+    if (removed.length) { const x = await supabase.from('student_contacts').delete().in('id', removed.map((c) => c.id!)); if (x.error) fails.push(errText(x.error)) }
     for (const [i, c] of keep.entries()) {
       const r = { student_id: id, name: c.name.trim(), phone: c.phone.trim(), relation: c.relation.trim(), sort: i + 1 }
-      if (c.id) await supabase.from('student_contacts').update(r).eq('id', c.id)
-      else await supabase.from('student_contacts').insert(r)
+      const x = c.id ? await supabase.from('student_contacts').update(r).eq('id', c.id) : await supabase.from('student_contacts').insert(r)
+      if (x.error) fails.push(errText(x.error))
     }
     setBusy(false)
+    if (fails.length) return onError(`학생 정보는 저장됐는데 보호자 연락처 저장에 실패했어요: ${fails[0]} 다시 저장해 주세요.`)
     onSaved({ id, name: row.name, isNew: !student })
   }
 

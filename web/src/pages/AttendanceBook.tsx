@@ -447,7 +447,8 @@ function DayCellSheet({ student: s, date, cur, reason: oldReason, onClose, onDon
     try {
       const { data: rows } = await supabase.from('attendance').select('id,kind').eq('student_id', s.id).gte('at', startIso(date)).lt('at', startIso(addDays(date, 1)))
       const list = (rows as { id: string; kind: 'in' | 'out' }[]) ?? []
-      await supabase.from('absences').delete().eq('student_id', s.id).eq('date', date)
+      const ab = await supabase.from('absences').delete().eq('student_id', s.id).eq('date', date)
+      if (ab.error) throw ab.error
       if (to === 'absent' || to === 'sick' || to === 'trip' || to === 'none') {
         if (list.length) {
           const { error } = await supabase.from('attendance').delete().in('id', list.map((r) => r.id))
