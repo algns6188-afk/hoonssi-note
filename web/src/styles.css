@@ -861,6 +861,8 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
 .gb-diff { border-left: 3px solid var(--line); padding-left: 10px; }
 .gb-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .gb-overview td { text-align: center; white-space: nowrap; }
+.gb-num td.up { color: #15803d; font-weight: 700; } .gb-num td.down { color: #dc2626; font-weight: 700; }
+.gb-num td small { font-size: 10px; }
 .gb-overview td.changed { background: #fff3c4; font-weight: 700; }
 .gb-overview td.gb-text { white-space: normal; min-width: 120px; text-align: left; }
 @media (min-width: 900px) {

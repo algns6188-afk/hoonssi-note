@@ -400,15 +400,19 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
   return (
     <div className="gb-changes">
       <h3 className="gb-sec">📈 {name} 달마다 변화 <span className="muted small">({recs.length}개월 기록)</span></h3>
-      {recs.length < 2 && <p className="muted small">두 달 이상 기록하면 변화가 그래프로 보여요.</p>}
+      {recs.length < 2 && <p className="muted small">두 달 이상 기록하면 인바디 변화가 그래프로 보여요.</p>}
+      {recs.length >= 2 && <h4>인바디 그래프</h4>}
       {recs.length >= 2 && (
         <div className="gb-charts">
-          <LineChart title="품새 기량 점수 (1~5)" months={months} series={scoreSeries} min={1} max={5} />
+          <LineChart title="키 (cm)" months={months} series={[{ label: '키', color: COLORS[3], values: body.map((b) => b?.height ?? null) }]} />
           <LineChart title="골격근량 (kg)" months={months} series={[{ label: '골격근량', color: COLORS[1], values: body.map((b) => b?.muscle ?? null) }]} />
           <LineChart title="체중 (kg)" months={months} series={[{ label: '체중', color: COLORS[0], values: body.map((b) => b?.weight ?? null) }]} />
           <LineChart title="체지방률 (%)" months={months} series={[{ label: '체지방률', color: COLORS[2], values: body.map((b) => b?.fat ?? null) }]} />
         </div>
       )}
+
+      <h4>품새 기량 점수 <span className="muted small">수치 비교 (지난달 대비 ▲▼)</span></h4>
+      <NumTable months={months} rows={[{ label: '기량 평균', values: recs.map((r) => avgScore(r.data)), bold: true }, ...scoreSeries.map((x) => ({ label: x.label, values: x.values }))]} />
 
       <h4>달별로 바뀐 점</h4>
       <div className="gb-difflist">
@@ -431,9 +435,6 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
             {PROFILE_FIELDS.map(([k, label]) => (
               <tr key={k}><th>{label}</th>{recs.map((r, i) => <td key={r.month} className={i > 0 && recs[i - 1].data.profile[k] !== r.data.profile[k] ? 'changed' : ''}>{r.data.profile[k] || '·'}</td>)}</tr>
             ))}
-            {SCORE_FIELDS.map(([k]) => (
-              <tr key={k}><th>{SHORT[k]}</th>{recs.map((r) => <td key={r.month}>{r.data.scores[k] ?? '·'}</td>)}</tr>
-            ))}
             <tr><th>키</th>{body.map((b, i) => <td key={i}>{b?.height ?? '·'}</td>)}</tr>
             <tr><th>체중</th>{body.map((b, i) => <td key={i}>{b?.weight ?? '·'}</td>)}</tr>
             <tr><th>골격근량</th>{body.map((b, i) => <td key={i}>{b?.muscle ?? '·'}</td>)}</tr>
@@ -447,6 +448,36 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
 }
 
 const COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea']
+
+/** 달별 수치 표: 지난 값보다 오르면 ▲(초록), 내리면 ▼(빨강) */
+function NumTable({ months, rows }: { months: string[]; rows: { label: string; values: (number | null)[]; unit?: string; bold?: boolean; plain?: boolean }[] }): JSX.Element {
+  return (
+    <div className="table-wrap">
+      <table className="gb-table gb-overview gb-num">
+        <thead><tr><th></th>{months.map((m) => <th key={m}>{mLabelY(m)}</th>)}<th>변화</th></tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const has = r.values.map((v, i) => [v, i] as const).filter(([v]) => v != null) as [number, number][]
+            const first = has[0]?.[0], last = has[has.length - 1]?.[0]
+            const total = has.length >= 2 ? Math.round((last - first) * 10) / 10 : null
+            return (
+              <tr key={r.label} className={r.bold ? 'gb-avg-row' : ''}>
+                <th>{r.label}</th>
+                {r.values.map((v, i) => {
+                  const prev = has.filter(([, j]) => j < i).pop()?.[0]
+                  const d = v != null && prev != null ? Math.round((v - prev) * 10) / 10 : 0
+                  const cls = r.plain || !d ? '' : d > 0 ? 'up' : 'down'
+                  return <td key={i} className={cls}>{v == null ? '·' : <>{v}{r.unit ?? ''}{cls && <small> {d > 0 ? '▲' : '▼'}{Math.abs(d)}</small>}</>}</td>
+                })}
+                <td className={`gb-delta ${r.plain || !total ? '' : total > 0 ? 'up' : 'down'}`}>{total == null ? '·' : total === 0 ? '그대로' : `${total > 0 ? '+' : ''}${total}${r.unit ?? ''}`}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 /** 꺾은선 그래프 (달별) — 점 위에 값 표시, 빈 달은 건너뜀 */
 function LineChart({ title, months, series, min, max }: {
@@ -671,16 +702,18 @@ function TeamStats({ students, scope, setScope, onPick }: {
       {withAvg.length === 0 && <p className="notice small">이 기간에 시작·끝 기록이 둘 다 있는 학생이 없어요. 기간을 넓히거나, 매달 기록이 쌓이면 통계가 나와요.</p>}
 
       <div className="gb-charts">
-        <LineChart title="팀 평균 기량 (1~5)" months={months} min={1} max={5}
-          series={[{ label: '기량 평균', color: '#111827', values: monthAvg(avgScore) }, ...SCORE_FIELDS.map(([k], i) => ({ label: SHORT[k], color: COLORS[i], values: monthAvg((d) => d.scores[k]) }))]} />
         <LineChart title="팀 평균 골격근량 (kg)" months={months} series={[{ label: '골격근량', color: COLORS[1], values: monthAvg((d) => lastInbody(d)?.muscle ?? null) }]} />
         <LineChart title="팀 평균 체지방률 (%)" months={months} series={[{ label: '체지방률', color: COLORS[2], values: monthAvg((d) => lastInbody(d)?.fat ?? null) }]} />
-        <div className="gb-chart"><b className="small">달별 기록한 학생 수</b>
-          <div className="gb-bars">{months.map((m, i) => (
-            <div key={m} title={`${mLabelY(m)} ${recorded[i]}명`}><span style={{ height: `${team.length ? (recorded[i] / team.length) * 100 : 0}%` }} /><em>{recorded[i]}</em><i>{mLabel(m)}</i></div>
-          ))}</div>
-        </div>
+        <LineChart title="팀 평균 체중 (kg)" months={months} series={[{ label: '체중', color: COLORS[0], values: monthAvg((d) => lastInbody(d)?.weight ?? null) }]} />
+        <LineChart title="팀 평균 키 (cm)" months={months} series={[{ label: '키', color: COLORS[3], values: monthAvg((d) => lastInbody(d)?.height ?? null) }]} />
       </div>
+
+      <h3 className="gb-sec">달별 팀 평균 기량 <span className="muted small">수치 비교 (지난달 대비 ▲▼)</span></h3>
+      <NumTable months={months} rows={[
+        { label: '기량 평균', values: monthAvg(avgScore), bold: true },
+        ...SCORE_FIELDS.map(([k]) => ({ label: SHORT[k], values: monthAvg((d) => d.scores[k]) })),
+        { label: '기록한 학생', values: recorded, unit: '명', plain: true }
+      ]} />
 
       <h3 className="gb-sec">항목별 팀 평균 변화</h3>
       <div className="table-wrap">
