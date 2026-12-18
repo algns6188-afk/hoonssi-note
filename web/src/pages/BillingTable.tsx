@@ -251,7 +251,7 @@ export default function BillingTable({ invoices, period, students, items, member
             <tr>
               <th><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((i) => i.id)))} /></th>
               <th>NO</th><th>학생번호</th><th>이름</th><th>반</th><th>부모1</th><th>종류</th><th>수납항목</th>
-              <th>납부할금액</th><th>수납액</th><th>수납상태</th><th>미납액</th><th>현금영수증 번호</th><th>현금영수증</th>
+              <th>납부할금액</th><th>수납액</th><th>수납상태</th><th>미납액</th><th>영수증번호</th><th>현금영수증</th>
               <th>결제방법</th><th>수납일</th><th>비고</th><th>저장</th>
             </tr>
             <tr className="bt-total">
@@ -271,7 +271,7 @@ export default function BillingTable({ invoices, period, students, items, member
                   <td>{s?.student_no || s?.code || ''}</td>
                   <td className="bt-name">{s?.name ?? '(삭제된 학생)'}{q && found.sib.has(i.student_id) && <span className="sib-tag" title="검색한 학생의 형제자매">👫 형제</span>}</td>
                   <td>{[s?.session_no ? `${s.session_no}부` : '', s?.class_name].filter(Boolean).join(' ')}</td>
-                  <td title={p?.phone}>{p ? `${p.name || p.relation}` : ''}<div className="muted tiny">{p?.phone}</div></td>
+                  <td className="bt-parent" title={p?.phone ? `${p.name || p.relation} ${p.phone}` : ''}>{p ? `${p.name || p.relation}` : ''}</td>
                   <td>{isBase(i) ? '기본' : '기타'}</td>
                   <td>{itemLabel(i.item_name, i.period)}</td>
                   <td className="num">{fmt(i.amount)}</td>
@@ -286,7 +286,7 @@ export default function BillingTable({ invoices, period, students, items, member
                     {i.status === 'reported' && i.reported_payer && <div className="muted tiny">입금자 {i.reported_payer}</div>}
                   </td>
                   <td className={`num ${restOf(i) ? 'danger' : ''}`}>{fmt(restOf(i))}</td>
-                  <td><input disabled={locked || !v9} placeholder={p?.phone ?? ''} value={d.receiptNo} onChange={(e) => edit(i, { receiptNo: e.target.value })} /></td>
+                  <td><input className="bt-rno" disabled={locked || !v9} placeholder={p?.phone ?? ''} value={d.receiptNo} onChange={(e) => edit(i, { receiptNo: e.target.value })} /></td>
                   <td>
                     {i.receipt_issued ? (
                       <button className="small-btn issued" onClick={() => setReceiptFor(i)} title={i.receipt_approval ? `승인번호 ${i.receipt_approval}` : ''}>

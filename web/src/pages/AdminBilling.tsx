@@ -33,6 +33,7 @@ export default function BillingTab({ students, member }: { students: Student[]; 
   const [detail, setDetail] = useState<Invoice | null>(null)
   const [receiptFor, setReceiptFor] = useState<Inv | null>(null)
   const [matching, setMatching] = useState(false)
+  const [rcptOpen, setRcptOpen] = useKeep('bill-rcpt-open', false)
   const [q, setQ] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [view, setView] = useState<'table' | 'card'>(() => {
@@ -116,9 +117,15 @@ export default function BillingTab({ students, member }: { students: Student[]; 
         // 현금영수증 발급할 것: 현금·계좌이체 10만 원 이상, 최근 60일 납부분
         const need = (invoices as Inv[]).filter((i) => needsReceipt(i) && daysSincePaid(i) <= 60).sort((a, b) => (a.paid_at ?? '').localeCompare(b.paid_at ?? ''))
         if (!need.length) return null
+        const urgent = need.filter((i) => daysSincePaid(i) >= 4).length
         return (
-          <section className="card receipt-box">
-            <h3>🧾 현금영수증 발급할 것 {need.length}건 <span className="muted small">현금·계좌이체 10만 원 이상 · 받은 날부터 5일 안</span></h3>
+          <section className={`card receipt-box ${rcptOpen ? '' : 'closed'}`}>
+            <button className="receipt-head" aria-expanded={rcptOpen} onClick={() => setRcptOpen(!rcptOpen)}>
+              <span className="grow">🧾 현금영수증 발급할 것 <b>{need.length}건</b>{urgent > 0 && <span className="danger"> · 기한 임박·지남 {urgent}건</span>}</span>
+              <span className="receipt-toggle">{rcptOpen ? '접기 ▴' : '펼치기 ▾'}</span>
+            </button>
+            {rcptOpen && <>
+            <p className="muted small receipt-sub">현금·계좌이체 10만 원 이상 · 받은 날부터 5일 안</p>
             <ul className="plain">
               {need.slice(0, 8).map((i) => {
                 const d = daysSincePaid(i)
@@ -132,6 +139,7 @@ export default function BillingTab({ students, member }: { students: Student[]; 
               })}
             </ul>
             {need.length > 8 && <p className="muted small">외 {need.length - 8}건은 📋 표에서 "🧾 발급 필요"로 보여요.</p>}
+            </>}
           </section>
         )
       })()}

@@ -1118,3 +1118,56 @@ a.btn.call { background: var(--in-soft); padding: 8px 10px; }
   .as-fab:hover, .as-fab:focus-visible { width: auto; padding: 0 16px; gap: 6px; }
   .as-fab:hover span, .as-fab:focus-visible span { max-width: 80px; }
 }
+/* 현금영수증 상자: 접고 펼치기 */
+.receipt-head { display: flex; align-items: center; gap: 10px; width: 100%; background: transparent; border: 0; padding: 4px 0; min-height: 44px; text-align: left; font-size: 15px; font-weight: 700; color: inherit; cursor: pointer; }
+.receipt-head .danger { font-weight: 700; }
+.receipt-toggle { flex: none; white-space: nowrap; font-size: 13px; font-weight: 700; color: #92400e; background: #fde68a; border-radius: 999px; padding: 6px 12px; }
+.receipt-sub { margin: 2px 0 6px; }
+.receipt-box.closed { padding-top: 8px; padding-bottom: 8px; }
+
+/* ===== 점검 2차: 작은 버튼·작은 글씨·대비·점선 버튼·수납 표 ===== */
+/* 누르기 쉬운 크기 */
+.demo-bar button { min-height: 34px; padding: 6px 14px; font-size: 13px; }
+.star { min-width: 40px; min-height: 40px; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.act-btn { min-height: 36px; padding: 6px 12px; }
+.rv-edit, .small-btn { min-height: 34px; }
+.view-toggle .pill { min-height: 36px; padding: 6px 12px; }
+.gb-rank button, .gb-rank a { min-height: 32px; padding: 4px 6px; }
+@media (max-width: 899px) {
+  .card select, .card input:not([type=checkbox]):not([type=radio]) { min-height: 38px; }
+  .bt-table input, .bt-table select { min-height: 34px; }
+}
+/* 작은 글씨 (최소 12px 가깝게) */
+.chip { font-size: 12px; }
+.tab-badge { font-size: 11px; }
+@media (max-width: 420px) { .tabbar button { font-size: 12px; } }
+.cal-chip, .cal-more { font-size: 11px; }
+.cal-hol { font-size: 11px; letter-spacing: -.3px; }
+@media (max-width: 899px) { .cal-more { font-size: 11px; } .cal-hol { font-size: 11px; letter-spacing: -.6px; } }
+.att-month .day-h { font-size: 13px; min-width: 38px; }
+.att-month .day-h div { font-size: 12px; }
+.mchip { font-size: 12px; }
+.am small { font-size: 12px; }
+.gb-dot, .gb-bars em { font-size: 12px; }
+.gb-bars i { font-size: 11px; }
+.run-tile-chips .chip { font-size: 11px; }
+/* 점선 보조 버튼 → 일반 버튼처럼 */
+.toolbar > .tool-sub { border: 1px solid var(--line); background: var(--panel, #fff); color: var(--text); font-weight: 600; }
+/* 출석 태블릿 '확인' */
+.kiosk .key.ok { background: #22c55e; color: #fff; }
+.kiosk .key.ok:disabled { background: rgba(255,255,255,.1); color: rgba(255,255,255,.45); opacity: 1; }
+/* PC 수납 표: 한 화면에 들어오게 */
+.bt-table .bt-parent { max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.bt-table td:nth-child(13) input.bt-rno { width: 108px; }
+@media (min-width: 900px) {
+  .bt-table th, .bt-table td { padding: 4px 3px; }
+  .bt-table input.num { width: 70px; }
+  .bt-table input[type=date] { width: 116px; padding: 3px 2px; }
+  .bt-table .bt-memo { width: 72px; transition: width .15s; }
+  .bt-table .bt-memo:focus { width: 180px; }
+  .bt-table td:nth-child(13) input.bt-rno { width: 90px; font-size: 12px; padding: 3px; }
+  .bt-table td:nth-child(15) select { max-width: 84px; }
+  .bt-table td .small-btn { padding: 4px 7px; font-size: 12px; }
+}
+.cal-upcoming button { min-height: 36px; }
+@media (max-width: 899px) { .gb-table input, .gb-table select { min-height: 36px; } }
