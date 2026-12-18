@@ -102,7 +102,7 @@ export default function DepositMatch({ invoices, students, member, onClose }: { 
   return (
     <div className="sheet-bg" onClick={onClose}>
       <div className="sheet wide-sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head"><h2>🏦 입금 확인 도우미</h2><button className="ghost" onClick={onClose}>✕</button></div>
+        <div className="sheet-head"><h2>🏦 입금 확인 도우미</h2><button aria-label="닫기" className="ghost" onClick={onClose}>✕</button></div>
         <div className="seg">
           <button className={tab === 'name' ? 'on' : ''} onClick={() => { setTab('name'); setMsg(null) }}>🔍 입금자명으로 찾기</button>
           <button className={tab === 'bank' ? 'on' : ''} onClick={() => { setTab('bank'); setMsg(null) }}>📄 은행 거래내역 엑셀</button>

@@ -54,14 +54,14 @@ function useFilters(students: StudentFull[]): {
 function Filters({ f, children }: { f: ReturnType<typeof useFilters>; children?: React.ReactNode }): JSX.Element {
   return (
     <div className="bt-filters">
-      <select value={f.group} onChange={(e) => f.setGroup(e.target.value)}>{f.groups.map((g) => <option key={g} value={g}>{g === '전체' ? '반: 전체' : g}</option>)}</select>
-      <select value={f.session} onChange={(e) => f.setSession(e.target.value)}>
+      <select aria-label="반" value={f.group} onChange={(e) => f.setGroup(e.target.value)}>{f.groups.map((g) => <option key={g} value={g}>{g === '전체' ? '반: 전체' : g}</option>)}</select>
+      <select aria-label="부" value={f.session} onChange={(e) => f.setSession(e.target.value)}>
         <option value="all">부: 전체</option>
         {f.sessions.map((n) => <option key={n} value={String(n)}>{n}부 {SESSION_TIMES[n] ?? ''}</option>)}
         <option value="none">미지정</option>
       </select>
       {children}
-      <input className="bt-search" placeholder="이름·출석번호·학교 검색" value={f.q} onChange={(e) => f.setQ(e.target.value)} />
+      <input className="bt-search" aria-label="학생 검색" placeholder="이름·출석번호·학교 검색" value={f.q} onChange={(e) => f.setQ(e.target.value)} />
     </div>
   )
 }
@@ -192,12 +192,12 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
   return (
     <div className="page attbook">
       <div className="month-nav">
-        <button onClick={() => setDate(addDays(date, -1))}>◀</button>
+        <button aria-label="이전" onClick={() => setDate(addDays(date, -1))}>◀</button>
         <label className="date-label" title="눌러서 날짜 고르기">
           <b>{date.slice(0, 4)}년 {Number(date.slice(5, 7))}월 {Number(date.slice(8))}일({DOW[dowOf(date)]}) 📅</b>
-          <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+          <input type="date" aria-label="날짜 고르기" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
         </label>
-        <button onClick={() => setDate(addDays(date, 1))}>▶</button>
+        <button aria-label="다음" onClick={() => setDate(addDays(date, 1))}>▶</button>
         {!isToday && <button className="ghost small-btn" onClick={() => setDate(kstToday())}>오늘</button>}
       </div>
       <div className="att-summary">
@@ -210,10 +210,10 @@ export function DailyBook({ students: all, initialDate }: { students: Student[];
         <span>상태없음 <b>{count('none')}</b></span>
       </div>
       <Filters f={f}>
-        <select value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
+        <select aria-label="보기" value={show} onChange={(e) => setShow(e.target.value as typeof show)}>
           <option value="expected">이날 수업 학생</option><option value="attended">출결 기록 있는 학생만</option><option value="all">재원생 전체</option>
         </select>
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+        <select aria-label="정렬" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
           <option value="session">정렬: 부(시간)순</option><option value="in">정렬: 등원 늦은 순</option><option value="name">정렬: 이름순</option>
         </select>
       </Filters>
@@ -357,9 +357,9 @@ export function MonthlyBook({ students: all, onOpenDay }: { students: Student[];
   return (
     <div className="page attbook">
       <div className="month-nav">
-        <button onClick={() => shift(-1)}>◀</button>
+        <button aria-label="이전" onClick={() => shift(-1)}>◀</button>
         <b>{month.slice(0, 4)}년 {Number(month.slice(5))}월</b>
-        <button onClick={() => shift(1)}>▶</button>
+        <button aria-label="다음" onClick={() => shift(1)}>▶</button>
       </div>
       <Filters f={f} />
       <div className="bt-actions">
@@ -481,11 +481,11 @@ function DayCellSheet({ student: s, date, cur, reason: oldReason, onClose, onDon
   return (
     <div className="sheet-bg" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head"><h2>{s.name} · {label}</h2><button className="ghost" onClick={onClose}>✕</button></div>
+        <div className="sheet-head"><h2>{s.name} · {label}</h2><button aria-label="닫기" className="ghost" onClick={onClose}>✕</button></div>
         <div className="form">
           <p className="small">지금 상태: <b>{curLabel}</b></p>
           <label>사유 <span className="hint">(먼저 적고 아래 상태를 누르세요, 비워도 돼요)</span>
-            <input placeholder="예: 감기, 가족여행, 병원" value={reason} onChange={(e) => setReason(e.target.value)} />
+            <input aria-label="사유" placeholder="예: 감기, 가족여행, 병원" value={reason} onChange={(e) => setReason(e.target.value)} />
           </label>
           <div className="cell-grid">
             {opt('in', '✅', '등원(출석)', future)}

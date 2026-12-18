@@ -141,7 +141,7 @@ export default function KioskScreen({ onExit }: { onExit?(): void }): JSX.Elemen
               k === 'ok' ? (
                 <button key={k} className="key ok" disabled={!code || busy} onClick={lookup}>{t.kioskConfirm}</button>
               ) : k === 'del' ? (
-                <button key={k} className="key fn" onClick={() => press('del')}>⌫</button>
+                <button aria-label="한 글자 지우기" key={k} className="key fn" onClick={() => press('del')}>⌫</button>
               ) : (
                 <button key={k} className="key" onClick={() => press(k)}>{k}</button>
               )

@@ -771,7 +771,7 @@ export function RequestSheet({ data, kids, onClose, onDone, admin, initial, orgI
   return (
     <div className="sheet-bg" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head"><h2>✏️ {admin ? (initial ? '신청 고쳐서 승인' : '차량 변경 입력') : t.rqButton}</h2><button className="ghost" onClick={onClose}>✕</button></div>
+        <div className="sheet-head"><h2>✏️ {admin ? (initial ? '신청 고쳐서 승인' : '차량 변경 입력') : t.rqButton}</h2><button aria-label="닫기" className="ghost" onClick={onClose}>✕</button></div>
         {admin && <p className="muted small" style={{ marginTop: 0 }}>저장하면 바로 차량표에 반영되고, 바뀐 자리에 표시돼요. 관리자는 마감 시간 제한이 없어요.</p>}
         <div className="form">
           {admin ? (

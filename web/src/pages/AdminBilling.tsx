@@ -91,9 +91,9 @@ export default function BillingTab({ students, member }: { students: Student[]; 
   return (
     <div className="page billing">
       <div className="month-nav">
-        <button onClick={() => setPeriod(shiftPeriod(period, -1))}>◀</button>
+        <button aria-label="이전" onClick={() => setPeriod(shiftPeriod(period, -1))}>◀</button>
         <b>{periodLabel(period)}</b>
-        <button onClick={() => setPeriod(shiftPeriod(period, 1))}>▶</button>
+        <button aria-label="다음" onClick={() => setPeriod(shiftPeriod(period, 1))}>▶</button>
         <span className="right view-toggle">
           <button className={view === 'card' ? 'pill on' : 'pill'} onClick={() => changeView('card')}>🗂 카드</button>
           <button className={view === 'table' ? 'pill on' : 'pill'} onClick={() => changeView('table')}>📋 표</button>
@@ -167,7 +167,7 @@ export default function BillingTab({ students, member }: { students: Student[]; 
       {view === 'table' ? (
         <BillingTable invoices={invoices} period={period} students={students as StudentFull[]} items={items} member={member} />
       ) : (<>
-      <input className="search" placeholder="학생·보호자 이름, 항목 검색 (형제자매도 함께)" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search" aria-label="수납 검색" placeholder="학생·보호자 이름, 항목 검색 (형제자매도 함께)" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="pills">
         {([['open', '미납·확인대기'], ['reported', '확인 대기'], ['paid', '납부'], ['all', '전체']] as const).map(([id, label]) => (
           <button key={id} className={filter === id ? 'pill on' : 'pill'} onClick={() => setFilter(id)}>{label}</button>
@@ -216,7 +216,7 @@ function StudentPicker({ students, picked, setPicked, extra }: {
   const all = list.length > 0 && list.every((s) => picked.includes(s.id))
   return (
     <div className="picker">
-      <input className="search" placeholder="이름·출석번호 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+      <input className="search" aria-label="학생 검색" placeholder="이름·출석번호 검색" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="pills">
         {groups.map((g) => <button key={g} className={g === group ? 'pill on' : 'pill'} onClick={() => setGroup(g)}>{g}</button>)}
       </div>
@@ -273,7 +273,7 @@ function MonthlySheet({ students, items, invoices, onClose }: { students: Studen
         <div className="row">
           <label className="grow">청구 월
             <div className="month-nav">
-              <button onClick={() => setPeriod(shiftPeriod(period, -1))}>◀</button><b>{periodLabel(period)}</b><button onClick={() => setPeriod(shiftPeriod(period, 1))}>▶</button>
+              <button aria-label="이전" onClick={() => setPeriod(shiftPeriod(period, -1))}>◀</button><b>{periodLabel(period)}</b><button aria-label="다음" onClick={() => setPeriod(shiftPeriod(period, 1))}>▶</button>
             </div>
           </label>
           <label className="grow">납부 기한<input type="date" value={due} onChange={(e) => setDue(e.target.value)} /></label>
@@ -661,7 +661,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose(): void; c
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button className="ghost" onClick={onClose}>✕</button>
+          <button aria-label="닫기" className="ghost" onClick={onClose}>✕</button>
         </div>
         {children}
       </div>

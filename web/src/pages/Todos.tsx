@@ -149,7 +149,7 @@ export default function TodosTab({ member }: { member: Member }): JSX.Element {
                         <span className="todo-title">{t.title}</span>
                         <div className="todo-meta">{scopeChip(t)}<span className="muted tiny">{t.done_at ? when(t.done_at) : ''} 완료{t.done_by && names[t.done_by] ? ` · ${names[t.done_by]}` : ''}</span></div>
                       </div>
-                      <button className="ghost small-btn danger" onClick={() => del(t)}>✕</button>
+                      <button aria-label="닫기" className="ghost small-btn danger" onClick={() => del(t)}>✕</button>
                     </li>
                   ))}
                 </ul>

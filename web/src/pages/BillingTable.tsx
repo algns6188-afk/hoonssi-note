@@ -229,7 +229,7 @@ export default function BillingTable({ invoices, period, students, items, member
           {sessions.map((n) => <option key={n} value={String(n)}>{n}부</option>)}
           <option value="none">미지정</option>
         </select>
-        <input className="bt-search" placeholder="원생·부모 이름, 전화번호 (형제자매도 함께)" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="bt-search" aria-label="원생·부모 검색" placeholder="원생·부모 이름, 전화번호 (형제자매도 함께)" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       <div className="bt-actions">
@@ -249,7 +249,7 @@ export default function BillingTable({ invoices, period, students, items, member
         <table className="bt-table">
           <thead>
             <tr>
-              <th><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((i) => i.id)))} /></th>
+              <th><input type="checkbox" aria-label="전체 선택" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(rows.map((i) => i.id)))} /></th>
               <th>NO</th><th>학생번호</th><th>이름</th><th>반</th><th>부모1</th><th>종류</th><th>수납항목</th>
               <th>납부할금액</th><th>수납액</th><th>수납상태</th><th>미납액</th><th>영수증번호</th><th>현금영수증</th>
               <th>결제방법</th><th>수납일</th><th>비고</th><th>저장</th>
@@ -266,7 +266,7 @@ export default function BillingTable({ invoices, period, students, items, member
               const locked = i.status === 'canceled'
               return (
                 <tr key={i.id} className={`${drafts[i.id] ? 'dirty' : ''} st-row-${d.status}`}>
-                  <td><input type="checkbox" checked={sel.has(i.id)} onChange={() => toggle(i.id)} /></td>
+                  <td><input type="checkbox" aria-label={`${s?.name ?? ''} ${itemLabel(i.item_name, i.period)} 선택`} checked={sel.has(i.id)} onChange={() => toggle(i.id)} /></td>
                   <td>{n + 1}</td>
                   <td>{s?.student_no || s?.code || ''}</td>
                   <td className="bt-name">{s?.name ?? '(삭제된 학생)'}{q && found.sib.has(i.student_id) && <span className="sib-tag" title="검색한 학생의 형제자매">👫 형제</span>}</td>
@@ -275,9 +275,9 @@ export default function BillingTable({ invoices, period, students, items, member
                   <td>{isBase(i) ? '기본' : '기타'}</td>
                   <td>{itemLabel(i.item_name, i.period)}</td>
                   <td className="num">{fmt(i.amount)}</td>
-                  <td><input className="num" disabled={locked || d.status !== 'paid'} inputMode="numeric" value={d.paid ? fmt(num(d.paid)) : ''} onChange={(e) => edit(i, { paid: e.target.value })} /></td>
+                  <td><input className="num" aria-label={`${s?.name ?? ''} 수납액`} disabled={locked || d.status !== 'paid'} inputMode="numeric" value={d.paid ? fmt(num(d.paid)) : ''} onChange={(e) => edit(i, { paid: e.target.value })} /></td>
                   <td>
-                    <select className={`st-sel st-${d.status}`} disabled={locked} value={d.status} onChange={(e) => edit(i, { status: e.target.value as Invoice['status'] })}>
+                    <select className={`st-sel st-${d.status}`} aria-label={`${s?.name ?? ''} 수납상태`} disabled={locked} value={d.status} onChange={(e) => edit(i, { status: e.target.value as Invoice['status'] })}>
                       <option value="unpaid">미납</option>
                       {i.status === 'reported' && <option value="reported">확인대기</option>}
                       <option value="paid">완납</option>
@@ -286,7 +286,7 @@ export default function BillingTable({ invoices, period, students, items, member
                     {i.status === 'reported' && i.reported_payer && <div className="muted tiny">입금자 {i.reported_payer}</div>}
                   </td>
                   <td className={`num ${restOf(i) ? 'danger' : ''}`}>{fmt(restOf(i))}</td>
-                  <td><input className="bt-rno" disabled={locked || !v9} placeholder={p?.phone ?? ''} value={d.receiptNo} onChange={(e) => edit(i, { receiptNo: e.target.value })} /></td>
+                  <td><input className="bt-rno" aria-label={`${s?.name ?? ''} 현금영수증 번호`} disabled={locked || !v9} placeholder={p?.phone ?? ''} value={d.receiptNo} onChange={(e) => edit(i, { receiptNo: e.target.value })} /></td>
                   <td>
                     {i.receipt_issued ? (
                       <button className="small-btn issued" onClick={() => setReceiptFor(i)} title={i.receipt_approval ? `승인번호 ${i.receipt_approval}` : ''}>
@@ -297,14 +297,14 @@ export default function BillingTable({ invoices, period, students, items, member
                     ) : <span className="muted">-</span>}
                   </td>
                   <td>
-                    <select disabled={locked || d.status !== 'paid'} value={d.via} onChange={(e) => edit(i, { via: e.target.value })}>
+                    <select aria-label={`${s?.name ?? ''} 결제방법`} disabled={locked || d.status !== 'paid'} value={d.via} onChange={(e) => edit(i, { via: e.target.value })}>
                       <option value="">-</option>
                       {(activeMethods.some((m) => m.name === d.via) || !d.via ? activeMethods : [...activeMethods, { name: d.via } as PayMethod]).map((m) => <option key={m.name} value={m.name}>{m.name}</option>)}
                     </select>
                     <CardCancelButton invoice={i} />
                   </td>
-                  <td><input type="date" disabled={locked || d.status !== 'paid'} value={d.date} onChange={(e) => edit(i, { date: e.target.value })} /></td>
-                  <td><input className="bt-memo" disabled={locked} value={d.memo} onChange={(e) => edit(i, { memo: e.target.value })} /></td>
+                  <td><input type="date" aria-label={`${s?.name ?? ''} 수납일`} disabled={locked || d.status !== 'paid'} value={d.date} onChange={(e) => edit(i, { date: e.target.value })} /></td>
+                  <td><input className="bt-memo" aria-label={`${s?.name ?? ''} 비고`} disabled={locked} value={d.memo} onChange={(e) => edit(i, { memo: e.target.value })} /></td>
                   <td><button className={drafts[i.id] ? 'primary small-btn' : 'ghost small-btn'} disabled={busy || !drafts[i.id]} onClick={() => save([i])}>저장</button></td>
                 </tr>
               )
@@ -342,7 +342,7 @@ function MethodSheet({ methods, v9, member, onClose }: { methods: PayMethod[]; v
   return (
     <div className="sheet-bg" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head"><h3>⚙️ 결제방법 목록</h3><button className="ghost" onClick={onClose}>✕</button></div>
+        <div className="sheet-head"><h3>⚙️ 결제방법 목록</h3><button aria-label="닫기" className="ghost" onClick={onClose}>✕</button></div>
         {!v9 ? <p className="notice">schema-v9-billing-table.sql 실행 후 계좌별 결제방법을 등록할 수 있어요.</p> : (
           <div className="form">
             <p className="muted small">계좌가 여러 개면 <b>은행_예금주</b>처럼 계좌마다 하나씩 만들어 두세요. 끈 항목은 새로 고를 때만 안 보여요.</p>
@@ -356,7 +356,7 @@ function MethodSheet({ methods, v9, member, onClose }: { methods: PayMethod[]; v
             </ul>
             <div className="row">
               <input className="grow" placeholder="예: 국민은행_건요" value={name} onChange={(e) => setName(e.target.value)} />
-              <select value={kind} onChange={(e) => setKind(e.target.value as PayMethod['kind'])}>
+              <select aria-label="종류" value={kind} onChange={(e) => setKind(e.target.value as PayMethod['kind'])}>
                 {Object.entries(KIND_NAME).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
               <button className="primary" onClick={add}>추가</button>
@@ -463,7 +463,7 @@ export function ReceiptSheet({ invoice: i, studentName, defaultNo, onClose }: { 
   return (
     <div className="sheet-bg" onClick={onClose}>
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
-        <div className="sheet-head"><h2>🧾 현금영수증</h2><button className="ghost" onClick={onClose}>✕</button></div>
+        <div className="sheet-head"><h2>🧾 현금영수증</h2><button aria-label="닫기" className="ghost" onClick={onClose}>✕</button></div>
         <div className="form">
           <div className="report-sum"><span>{studentName} · {itemLabel(i.item_name, i.period)}</span><b>{won(amount)}</b></div>
           {i.receipt_issued ? (
@@ -494,7 +494,7 @@ export function ReceiptSheet({ invoice: i, studentName, defaultNo, onClose }: { 
               {manual && (
                 <div className="form">
                   <label>승인번호<input value={approval} onChange={(e) => setApproval(e.target.value)} placeholder="영수증에 적힌 승인번호" /></label>
-                  <select value={how} onChange={(e) => setHow(e.target.value)}><option>단말기</option><option>홈택스</option><option>기타</option></select>
+                  <select aria-label="발급 방법" value={how} onChange={(e) => setHow(e.target.value)}><option>단말기</option><option>홈택스</option><option>기타</option></select>
                   <button disabled={busy} onClick={saveManual}>승인번호 저장</button>
                 </div>
               )}

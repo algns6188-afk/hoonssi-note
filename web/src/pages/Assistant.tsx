@@ -196,7 +196,7 @@ export function AssistantFab(): JSX.Element {
       {open && (
         <div className="sheet-bg" onClick={() => setOpen(false)}>
           <div className="sheet as-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="sheet-head"><h2>🤖 AI 비서</h2><button className="ghost" onClick={() => setOpen(false)}>✕</button></div>
+            <div className="sheet-head"><h2>🤖 AI 비서</h2><button aria-label="닫기" className="ghost" onClick={() => setOpen(false)}>✕</button></div>
             <p className="muted small">말하듯 적으면 정리해서 처리해요. <b>수납</b>(입금·청구·취소), <b>출결</b>(결석·병가·체험학습·조퇴·출석 대신 기록), <b>학생</b>(신규 등록·정보 변경·퇴관), <b>차량</b>(탑승 추가·안 탐·정류장 변경), <b>할 일·메모</b>를 할 수 있고, "이번 달 미납자 누구야?"처럼 물어봐도 돼요. 반영하기 전에 확인할 수 있어요.</p>
             <AssistantBox />
           </div>

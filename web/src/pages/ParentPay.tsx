@@ -271,7 +271,7 @@ function ReportSheet({ invoices, payers, kidNames = [], onClose, onDone }: {
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{t.payReportTitle}</h2>
-          <button className="ghost" onClick={onClose}>✕</button>
+          <button aria-label="닫기" className="ghost" onClick={onClose}>✕</button>
         </div>
         <div className="form">
           <ul className="plain pay-items">
@@ -428,7 +428,7 @@ function PaySheet({ invoices, bank, ep, kidName, onClose, onReport, onCopied, on
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{t.payMethod}</h2>
-          <button className="ghost" onClick={onClose}>✕</button>
+          <button aria-label="닫기" className="ghost" onClick={onClose}>✕</button>
         </div>
         <div className="form">
           <ul className="plain pay-items">

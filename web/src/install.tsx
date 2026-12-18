@@ -374,7 +374,7 @@ export function InstallBanner(): JSX.Element | null {
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-head">
               <h2>{g.title}</h2>
-              <button className="ghost" onClick={() => setOpen(false)}>✕</button>
+              <button aria-label="닫기" className="ghost" onClick={() => setOpen(false)}>✕</button>
             </div>
             <InstallGuide />
           </div>
@@ -396,7 +396,7 @@ export function InstallLink(): JSX.Element {
           <div className="sheet" onClick={(e) => e.stopPropagation()}>
             <div className="sheet-head">
               <h2>{g.title}</h2>
-              <button className="ghost" onClick={() => setOpen(false)}>✕</button>
+              <button aria-label="닫기" className="ghost" onClick={() => setOpen(false)}>✕</button>
             </div>
             <InstallGuide />
           </div>

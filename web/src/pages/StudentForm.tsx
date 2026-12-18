@@ -164,7 +164,7 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
           <input className="c-name" value={c.name} placeholder="이름" onChange={(e) => setContacts(contacts.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} />
           <input className="c-phone" inputMode="tel" value={c.phone} placeholder="010-0000-0000" onChange={(e) => setContacts(contacts.map((x, j) => (j === i ? { ...x, phone: e.target.value } : x)))} />
           {c.phone && <a className="btn call" href={`tel:${c.phone.replace(/\D/g, '')}`}>📞</a>}
-          <button type="button" className="ghost small-btn danger" onClick={() => setContacts(contacts.filter((_, j) => j !== i))}>✕</button>
+          <button aria-label="닫기" type="button" className="ghost small-btn danger" onClick={() => setContacts(contacts.filter((_, j) => j !== i))}>✕</button>
         </div>
       ))}
       <datalist id="relations">{RELATIONS.map((r) => <option key={r} value={r} />)}</datalist>

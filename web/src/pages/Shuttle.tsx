@@ -494,7 +494,7 @@ function RunStopSheet({ data, run, rs, students, member, onClose, onSaved }: {
                 <option value="board">⬆ 승차</option><option value="alight">⬇ 하차</option>
               </select>
               <input className="amount" value={r.weekdays ?? ''} placeholder="매일" onChange={(e) => setRides(rides.map((x, j) => (j === i ? { ...x, weekdays: e.target.value.replace(/[^월화수목금토,]/g, '') } : x)))} />
-              <button className="ghost small-btn danger" onClick={() => setRides(rides.filter((_, j) => j !== i))}>✕</button>
+              <button aria-label="닫기" className="ghost small-btn danger" onClick={() => setRides(rides.filter((_, j) => j !== i))}>✕</button>
             </li>
           ))}
         </ul>
@@ -860,7 +860,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose(): void; c
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button className="ghost" onClick={onClose}>✕</button>
+          <button aria-label="닫기" className="ghost" onClick={onClose}>✕</button>
         </div>
         {children}
       </div>

@@ -65,8 +65,8 @@ export default function App(): JSX.Element {
       <KeyboardHelp />
       {demo && member && (
         <div className="demo-bar">
-          <span>🔍 데모 화면 · 가짜 데이터 · 결제는 테스트</span>
-          <button onClick={() => { void enterDemo(asAdmin ? 'parent' : 'admin') }}>{asAdmin ? '👪 학부모 화면으로' : '🥋 관리자 화면으로'}</button>
+          <span><span className="demo-short">🔍 데모 · 가짜 데이터</span><span className="demo-long">🔍 데모 화면 · 가짜 데이터 · 결제는 테스트</span></span>
+          <button onClick={() => { void enterDemo(asAdmin ? 'parent' : 'admin') }}>{asAdmin ? '👪 학부모' : '🥋 관리자'}<span className="demo-long"> 화면으로</span></button>
           <button onClick={() => { void supabase.auth.signOut() }}>나가기</button>
         </div>
       )}

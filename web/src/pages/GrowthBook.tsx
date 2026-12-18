@@ -106,7 +106,7 @@ export default function GrowthBook({ students, member }: { students: Student[]; 
       ) : (
       <div className="gb-layout">
         <aside className="gb-side">
-          <input className="search" placeholder="🔍 이름 검색" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input className="search" aria-label="이름 검색" placeholder="🔍 이름 검색" value={q} onChange={(e) => setQ(e.target.value)} />
           {!q.trim() && (
             <div className="pills">
               {(['입시반', '선수단', '전체'] as const).map((g) => (
@@ -249,9 +249,9 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
           <div className="muted tiny">품새 선수단 입시·성장 기록부{cur ? ` · 마지막 저장 ${new Date(cur.updated_at).toLocaleDateString('ko-KR', { timeZone: 'Asia/Seoul' })}` : ' · 아직 저장 안 함'}</div>
         </div>
         <div className="month-nav">
-          <button className="ghost" onClick={() => setMonth(shiftMonth(month, -1))}>◀</button>
-          <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
-          <button className="ghost" onClick={() => setMonth(shiftMonth(month, 1))}>▶</button>
+          <button aria-label="이전" className="ghost" onClick={() => setMonth(shiftMonth(month, -1))}>◀</button>
+          <input type="month" aria-label="기록 달" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
+          <button aria-label="다음" className="ghost" onClick={() => setMonth(shiftMonth(month, 1))}>▶</button>
         </div>
       </div>
 
@@ -284,13 +284,13 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
           <tbody>
             {d.inbody.map((r, i) => (
               <tr key={i}>
-                <td><input value={r.date} placeholder="12/3" onChange={(e) => edit((x) => { x.inbody[i].date = e.target.value }, 'inbody')} /></td>
+                <td><input aria-label={`${i + 1}번째 측정일자`} value={r.date} placeholder="12/3" onChange={(e) => edit((x) => { x.inbody[i].date = e.target.value }, 'inbody')} /></td>
                 {(['height', 'weight', 'muscle', 'fat'] as const).map((k) => (
-                  <td key={k}><input inputMode="decimal" value={r[k] ?? ''} onChange={(e) => edit((x) => { x.inbody[i][k] = numOrNull(e.target.value) }, 'inbody')} /></td>
+                  <td key={k}><input aria-label={`${i + 1}번째 ${({ height: '키(cm)', weight: '체중(kg)', muscle: '골격근량(kg)', fat: '체지방률(%)' } as const)[k]}`} inputMode="decimal" value={r[k] ?? ''} onChange={(e) => edit((x) => { x.inbody[i][k] = numOrNull(e.target.value) }, 'inbody')} /></td>
                 ))}
-                <td><textarea rows={2} value={r.fitness_note} onChange={(e) => edit((x) => { x.inbody[i].fitness_note = e.target.value }, 'inbody')} /></td>
-                <td><textarea rows={2} value={r.balance_note} onChange={(e) => edit((x) => { x.inbody[i].balance_note = e.target.value }, 'inbody')} /></td>
-                <td>{d.inbody.length > 1 && <button className="ghost small-btn" onClick={() => edit((x) => { x.inbody.splice(i, 1) })}>✕</button>}</td>
+                <td><textarea aria-label={`${i + 1}번째 기초 체력 특이사항`} rows={2} value={r.fitness_note} onChange={(e) => edit((x) => { x.inbody[i].fitness_note = e.target.value }, 'inbody')} /></td>
+                <td><textarea aria-label={`${i + 1}번째 신체 균형 피드백`} rows={2} value={r.balance_note} onChange={(e) => edit((x) => { x.inbody[i].balance_note = e.target.value }, 'inbody')} /></td>
+                <td>{d.inbody.length > 1 && <button aria-label="닫기" className="ghost small-btn" onClick={() => edit((x) => { x.inbody.splice(i, 1) })}>✕</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -519,9 +519,9 @@ function RangePicker({ range, setRange, resolved }: { range: Range; setRange(r: 
       </div>
       {range.preset === 'custom' ? (
         <div className="row wrap gb-range-custom">
-          <input type="month" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} />
+          <input type="month" aria-label="시작 달" value={range.from} onChange={(e) => e.target.value && setRange({ ...range, from: e.target.value })} />
           <span>부터</span>
-          <input type="month" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} />
+          <input type="month" aria-label="끝 달" value={range.to} onChange={(e) => e.target.value && setRange({ ...range, to: e.target.value })} />
           <span>까지</span>
         </div>
       ) : <p className="muted small">비교 기간: <b>{mLabelY(resolved.from)}</b> → <b>{mLabelY(resolved.to)}</b></p>}

@@ -798,7 +798,7 @@ function Sheet({ title, onClose, children }: { title: string; onClose(): void; c
       <div className="sheet" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2>{title}</h2>
-          <button className="ghost" onClick={onClose}>✕</button>
+          <button aria-label="닫기" className="ghost" onClick={onClose}>✕</button>
         </div>
         {children}
       </div>

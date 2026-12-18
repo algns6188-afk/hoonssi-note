@@ -123,9 +123,9 @@ export default function CalendarTab({ students, member }: { students: Student[];
       <div className="cal-layout">
         <section className="card cal-month">
           <div className="cal-head">
-            <button className="ghost" onClick={() => setMonth(shiftMonth(month, -1))}>◀</button>
+            <button aria-label="이전" className="ghost" onClick={() => setMonth(shiftMonth(month, -1))}>◀</button>
             <b>{month.slice(0, 4)}년 {Number(month.slice(5))}월</b>
-            <button className="ghost" onClick={() => setMonth(shiftMonth(month, 1))}>▶</button>
+            <button aria-label="다음" className="ghost" onClick={() => setMonth(shiftMonth(month, 1))}>▶</button>
             {month !== today.slice(0, 7) && <button className="ghost small-btn" onClick={() => { setMonth(today.slice(0, 7)); setSel(today) }}>오늘</button>}
           </div>
           <div className="cal-grid">
