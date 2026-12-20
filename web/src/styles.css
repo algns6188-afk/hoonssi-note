@@ -1268,3 +1268,11 @@ input[type=date]::-webkit-date-and-time-value, input[type=time]::-webkit-date-an
 .sheet { overflow-x: hidden; overflow-y: auto; }
 .sheet > * { max-width: 100%; }
 html, body { overflow-x: clip; }
+
+/* 로그인: 아이디 + @ + 이메일 뒷부분 고르기 */
+.login-id { display: flex; align-items: center; gap: 6px; }
+.login-id input { flex: 1 1 50%; min-width: 0; }
+.login-id select { flex: 1 1 50%; min-width: 0; max-width: 55%; }
+.login-id select:not(.on) { color: var(--muted); }
+.login-at { font-weight: 800; color: var(--muted); }
+.login-custom { margin-top: 6px; }

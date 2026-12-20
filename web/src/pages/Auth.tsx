@@ -132,26 +132,62 @@ function PhoneLoginForm(): JSX.Element {
   )
 }
 
+/** 로그인 이메일 뒷부분 고르기 (마지막에 쓴 것을 이 기기에 기억) */
+const DOMAINS = ['naver.com', 'gmail.com', 'daum.net', 'hanmail.net', 'kakao.com', 'nate.com', 'icloud.com', 'hotmail.com']
+const DOMAIN_KEY = 'kc-login-domain'
+const readDomain = (): string => { try { return localStorage.getItem(DOMAIN_KEY) ?? '' } catch { return '' } }
+
 function LoginForm(): JSX.Element {
   const { t } = useI18n()
   const toErr = useErr()
   const [id, setId] = useState('')
+  // '' = 아이디(학부모·데모), 'custom' = 직접 입력, 그 외 = 고른 도메인
+  const [domain, setDomain] = useState<string>(() => { const d = readDomain(); return d === 'custom' || DOMAINS.includes(d) ? d : '' })
+  const [custom, setCustomRaw] = useState<string>(() => { try { return localStorage.getItem(DOMAIN_KEY + '-custom') ?? '' } catch { return '' } })
+  const setCustom = (v: string): void => { setCustomRaw(v); try { localStorage.setItem(DOMAIN_KEY + '-custom', v) } catch { /* 없음 */ } }
+  const pickDomain = (d: string): void => { setDomain(d); try { localStorage.setItem(DOMAIN_KEY, d) } catch { /* 없음 */ } }
+  // 아이디 칸에 @까지 쳐 넣으면 뒷부분을 알아서 골라 줌
+  const onId = (v: string): void => {
+    const at = v.indexOf('@')
+    if (at < 0) return setId(v)
+    const front = v.slice(0, at), back = v.slice(at + 1).trim().toLowerCase()
+    setId(front)
+    if (DOMAINS.includes(back)) pickDomain(back)
+    else { pickDomain('custom'); setCustom(back) }
+  }
+  const fullId = (): string => {
+    const v = id.trim()
+    if (v.includes('@') || !domain) return v
+    const back = domain === 'custom' ? custom.trim().replace(/^@/, '') : domain
+    return back ? `${v}@${back}` : v
+  }
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const submit = async (): Promise<void> => {
     setBusy(true)
     setErr(null)
-    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(id), password: pw })
+    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(fullId()), password: pw })
     if (error) setErr(toErr(error))
     setBusy(false)
   }
   return (
     <form className="card form" onSubmit={(e) => (e.preventDefault(), submit())}>
-      <label>{t.idOrEmail}<input autoCapitalize="none" autoComplete="username" value={id} onChange={(e) => setId(e.target.value)} /></label>
+      <label>{t.idOrEmail}
+        <div className="login-id">
+          <input autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" value={id} onChange={(e) => onId(e.target.value)} />
+          {domain && <span className="login-at">@</span>}
+          <select aria-label={t.domainLabel} value={domain} onChange={(e) => pickDomain(e.target.value)} className={domain ? 'on' : ''}>
+            <option value="">{t.domainNone}</option>
+            {DOMAINS.map((d) => <option key={d} value={d}>{d}</option>)}
+            <option value="custom">{t.domainCustom}</option>
+          </select>
+        </div>
+        {domain === 'custom' && <input className="login-custom" aria-label={t.domainLabel} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="example.com" value={custom} onChange={(e) => setCustom(e.target.value.trim())} />}
+      </label>
       <label>{t.password}<input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
       {err && <div className="error">{err}</div>}
-      <button className="primary big" disabled={busy || !id || !pw}>{busy ? t.loading : t.login}</button>
+      <button className="primary big" disabled={busy || !id || !pw || (domain === 'custom' && !custom)}>{busy ? t.loading : t.login}</button>
     </form>
   )
 }
