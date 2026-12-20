@@ -137,9 +137,8 @@ const DOMAINS = ['naver.com', 'gmail.com', 'daum.net', 'hanmail.net', 'kakao.com
 const DOMAIN_KEY = 'kc-login-domain'
 const readDomain = (): string => { try { return localStorage.getItem(DOMAIN_KEY) ?? '' } catch { return '' } }
 
-function LoginForm(): JSX.Element {
-  const { t } = useI18n()
-  const toErr = useErr()
+/** 아이디 + @ + 이메일 뒷부분 (로그인·회원가입 같이 씀) */
+function useIdDomain() {
   const [id, setId] = useState('')
   // '' = 아이디(학부모·데모), 'custom' = 직접 입력, 그 외 = 고른 도메인
   const [domain, setDomain] = useState<string>(() => { const d = readDomain(); return d === 'custom' || DOMAINS.includes(d) ? d : '' })
@@ -149,45 +148,57 @@ function LoginForm(): JSX.Element {
   // 아이디 칸에 @까지 쳐 넣으면 뒷부분을 알아서 골라 줌
   const onId = (v: string): void => {
     const at = v.indexOf('@')
-    if (at < 0) return setId(v)
-    const front = v.slice(0, at), back = v.slice(at + 1).trim().toLowerCase()
+    if (at < 0) return setId(v.trim())
+    const front = v.slice(0, at).trim(), back = v.slice(at + 1).trim().toLowerCase()
     setId(front)
     if (DOMAINS.includes(back)) pickDomain(back)
     else { pickDomain('custom'); setCustom(back) }
   }
-  const fullId = (): string => {
-    const v = id.trim()
-    if (v.includes('@') || !domain) return v
-    const back = domain === 'custom' ? custom.trim().replace(/^@/, '') : domain
-    return back ? `${v}@${back}` : v
-  }
+  const back = domain === 'custom' ? custom.trim().replace(/^@/, '').toLowerCase() : domain
+  const fullId = (): string => (domain && back ? `${id.trim()}@${back}` : id.trim())
+  return { id, onId, domain, pickDomain, custom, setCustom, back, fullId, ready: !!id && (domain !== 'custom' || !!custom) }
+}
+type IdDomain = ReturnType<typeof useIdDomain>
+
+function IdDomainField({ f, label, hint }: { f: IdDomain; label: string; hint?: string; newUser?: boolean }): JSX.Element {
+  const { t } = useI18n()
+  return (
+    <label>{label}
+      <div className="login-id">
+        <input autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" inputMode={f.domain ? 'email' : 'text'} value={f.id} onChange={(e) => f.onId(e.target.value)} />
+        {f.domain && <span className="login-at">@</span>}
+        <select aria-label={t.domainLabel} value={f.domain} onChange={(e) => f.pickDomain(e.target.value)} className={f.domain ? 'on' : ''}>
+          <option value="">{t.domainNone}</option>
+          {DOMAINS.map((d) => <option key={d} value={d}>{d}</option>)}
+          <option value="custom">{t.domainCustom}</option>
+        </select>
+      </div>
+      {f.domain === 'custom' && <input className="login-custom" aria-label={t.domainLabel} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="example.com" value={f.custom} onChange={(e) => f.setCustom(e.target.value.trim())} />}
+      {hint && <span className="hint">{hint}</span>}
+    </label>
+  )
+}
+
+function LoginForm(): JSX.Element {
+  const { t } = useI18n()
+  const toErr = useErr()
+  const f = useIdDomain()
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const submit = async (): Promise<void> => {
     setBusy(true)
     setErr(null)
-    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(fullId()), password: pw })
+    const { error } = await supabase.auth.signInWithPassword({ email: loginEmail(f.fullId()), password: pw })
     if (error) setErr(toErr(error))
     setBusy(false)
   }
   return (
     <form className="card form" onSubmit={(e) => (e.preventDefault(), submit())}>
-      <label>{t.idOrEmail}
-        <div className="login-id">
-          <input autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" value={id} onChange={(e) => onId(e.target.value)} />
-          {domain && <span className="login-at">@</span>}
-          <select aria-label={t.domainLabel} value={domain} onChange={(e) => pickDomain(e.target.value)} className={domain ? 'on' : ''}>
-            <option value="">{t.domainNone}</option>
-            {DOMAINS.map((d) => <option key={d} value={d}>{d}</option>)}
-            <option value="custom">{t.domainCustom}</option>
-          </select>
-        </div>
-        {domain === 'custom' && <input className="login-custom" aria-label={t.domainLabel} autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="example.com" value={custom} onChange={(e) => setCustom(e.target.value.trim())} />}
-      </label>
+      <IdDomainField f={f} label={t.idOrEmail} />
       <label>{t.password}<input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
       {err && <div className="error">{err}</div>}
-      <button className="primary big" disabled={busy || !id || !pw || (domain === 'custom' && !custom)}>{busy ? t.loading : t.login}</button>
+      <button className="primary big" disabled={busy || !f.ready || !pw}>{busy ? t.loading : t.login}</button>
     </form>
   )
 }
@@ -197,7 +208,8 @@ function SignupForm(): JSX.Element {
   const toErr = useErr()
   const [step, setStep] = useState<1 | 2>(1)
   const [code, setCode] = useState('')
-  const [id, setId] = useState('')
+  const f = useIdDomain()
+  const id = f.id
   const [pw, setPw] = useState('')
   const [pw2, setPw2] = useState('')
   const [name, setName] = useState('')
@@ -216,17 +228,18 @@ function SignupForm(): JSX.Element {
   }
 
   const signup = async (): Promise<void> => {
-    if (!/^[a-zA-Z0-9]{4,20}$/.test(id)) return setErr(t.idInvalid)
+    if (!f.domain) { if (!/^[a-zA-Z0-9]{4,20}$/.test(id)) return setErr(t.idInvalid) }
+    else if (!/^[a-zA-Z0-9._%+-]{1,64}$/.test(id) || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(f.back)) return setErr(t.emailInvalid)
     if (pw.length < 6) return setErr(t.pwShort)
     if (pw !== pw2) return setErr(t.pwMismatch)
     setBusy(true)
     setErr(null)
     try {
-      const { data, error } = await supabase.auth.signUp({ email: loginEmail(id), password: pw })
+      const { data, error } = await supabase.auth.signUp({ email: loginEmail(f.fullId()), password: pw })
       if (error) throw error
       if (!data.session) {
         // 이메일 인증이 켜져 있는 경우: 바로 로그인 시도
-        const r = await supabase.auth.signInWithPassword({ email: loginEmail(id), password: pw })
+        const r = await supabase.auth.signInWithPassword({ email: loginEmail(f.fullId()), password: pw })
         if (r.error) throw r.error
       }
       const { error: e2 } = await supabase.rpc('redeem_invite', { p_code: code, p_name: name, p_lang: lang })
@@ -251,14 +264,14 @@ function SignupForm(): JSX.Element {
   ) : (
     <form className="card form" onSubmit={(e) => (e.preventDefault(), signup())}>
       <label>{t.name}<input value={name} onChange={(e) => setName(e.target.value)} placeholder={t.nameHint} /></label>
-      <label>{t.id}<input autoCapitalize="none" autoComplete="username" value={id} onChange={(e) => setId(e.target.value.trim())} /><span className="hint">{t.idHint}</span></label>
+      <IdDomainField f={f} label={t.idOrEmail} hint={f.domain ? t.emailHint : t.idHint} newUser />
       <label>{t.password}<input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /><span className="hint">{t.passwordHint}</span></label>
       <label>{t.passwordConfirm}<input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></label>
       <label>{t.language}<LangPicker /></label>
       {err && <div className="error">{err}</div>}
       <div className="row">
         <button type="button" onClick={() => setStep(1)}>{t.back}</button>
-        <button className="primary big grow" disabled={busy || !id || !pw || !name}>{busy ? t.loading : t.done}</button>
+        <button className="primary big grow" disabled={busy || !f.ready || !pw || !name}>{busy ? t.loading : t.done}</button>
       </div>
     </form>
   )
