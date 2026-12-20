@@ -1220,3 +1220,41 @@ button:focus-visible, a:focus-visible, [data-kbd]:focus-visible, [role=button]:f
 .st-btn.st-absent, .st-btn.st-sick, .st-btn.st-trip { background: #fdecea; color: #b42318; border-color: transparent; }
 .tb-group { width: auto; min-height: 40px; }
 .tb-more { display: block; margin: 12px auto; }
+
+/* 입시반 기록부: 휴대폰에서 좌우 스크롤 없이 */
+.gb-ud { display: block; white-space: normal; font-size: 11px; font-weight: 500; color: var(--muted); }
+.gb-kv { margin-top: 8px; }
+.gb-kv th { width: 34%; text-align: left; white-space: normal; }
+.gb-kv td.changed { background: #fff3c4; font-weight: 700; }
+.gb-injury { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+.gb-injury p { margin: 4px 0 0; }
+.gb-num-v { table-layout: fixed; font-size: 12px; }
+.gb-num-v th, .gb-num-v td { padding: 5px 2px; text-align: center; white-space: nowrap; }
+.gb-num-v thead th small { display: block; font-size: 10px; font-weight: 500; color: var(--muted); }
+.gb-num-v td small { display: block; font-size: 10px; line-height: 1.1; }
+.gb-num-v tbody th { font-size: 11px; }
+.gb-num-v .gb-avg-col { background: #e8efff; }
+@media (max-width: 600px) {
+  .gb-cmp-table { font-size: 12px; }
+  .gb-cmp-table td, .gb-cmp-table th { padding: 5px 4px; }
+  .gb-cmp-table td .tiny { display: block; }
+  .gb-rank td, .gb-rank th { padding: 5px 4px; white-space: normal; }
+  /* 인바디 측정 줄: 표 대신 카드 */
+  .gb-ib, .gb-ib tbody { display: block; }
+  .gb-ib thead { display: none; }
+  .gb-ib tr { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 8px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+  .gb-ib td { display: flex; flex-direction: column; gap: 2px; border: 0; padding: 0; min-width: 0; }
+  .gb-ib td::before { content: attr(data-label); font-size: 11px; color: var(--muted); font-weight: 600; }
+  .gb-ib td.ib-date { grid-column: 1 / span 3; }
+  .gb-ib td.ib-del { grid-column: 4; align-items: flex-end; justify-content: flex-end; }
+  .gb-ib td.ib-del::before { content: none; }
+  .gb-ib td.ib-note { grid-column: 1 / -1; }
+  .gb-ib input, .gb-ib textarea { min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: #f8fafc; padding: 6px; }
+  .table-wrap:has(> .gb-ib) { overflow: visible; border: 0; }
+}
+.gb-sortsel { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.gb-sortsel select { flex: 1; min-width: 0; min-height: 38px; }
+@media (max-width: 600px) {
+  .gb-views, .gb-range .pills { flex-wrap: wrap; overflow: visible; }
+  .gb-views .pill { flex: 1 1 auto; }
+}

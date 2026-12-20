@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, errText, type Member, type Student } from '../supabase'
 import { useKeep } from '../keep'
 import type { StudentFull } from './StudentForm'
@@ -28,6 +28,17 @@ const normalize = (d: Partial<GrowthData> | null | undefined): GrowthData => {
     injury: d?.injury ?? '',
     feedback: { ...e.feedback, ...(d?.feedback ?? {}) }
   }
+}
+
+/** 휴대폰처럼 좁은 화면인지 (표를 세로로 바꿔 좌우 스크롤 없이 보여 줌) */
+function useNarrow(q = '(max-width: 600px)'): boolean {
+  const [ok, setOk] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(q).matches)
+  useEffect(() => {
+    const m = window.matchMedia?.(q); if (!m) return
+    const f = (): void => setOk(m.matches); f(); m.addEventListener('change', f)
+    return () => m.removeEventListener('change', f)
+  }, [q])
+  return ok
 }
 
 const PROFILE_FIELDS: [keyof Profile, string][] = [
@@ -279,18 +290,18 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
 
       <h3 className="gb-sec">2. 체성분(InBody) 및 체력 지표 기록</h3>
       <div className={`table-wrap ${mark('inbody')}`}>
-        <table className="gb-table">
+        <table className="gb-table gb-ib">
           <thead><tr><th>측정일자</th><th>키(cm)</th><th>체중(kg)</th><th>골격근량(kg)</th><th>체지방률(%)</th><th>기초 체력 특이사항</th><th>신체 균형·고관절 가동성 피드백</th><th></th></tr></thead>
           <tbody>
             {d.inbody.map((r, i) => (
               <tr key={i}>
-                <td><input aria-label={`${i + 1}번째 측정일자`} value={r.date} placeholder="12/3" onChange={(e) => edit((x) => { x.inbody[i].date = e.target.value }, 'inbody')} /></td>
+                <td className="ib-date" data-label="측정일자"><input aria-label={`${i + 1}번째 측정일자`} value={r.date} placeholder="12/3" onChange={(e) => edit((x) => { x.inbody[i].date = e.target.value }, 'inbody')} /></td>
                 {(['height', 'weight', 'muscle', 'fat'] as const).map((k) => (
-                  <td key={k}><input aria-label={`${i + 1}번째 ${({ height: '키(cm)', weight: '체중(kg)', muscle: '골격근량(kg)', fat: '체지방률(%)' } as const)[k]}`} inputMode="decimal" value={r[k] ?? ''} onChange={(e) => edit((x) => { x.inbody[i][k] = numOrNull(e.target.value) }, 'inbody')} /></td>
+                  <td key={k} data-label={({ height: '키(cm)', weight: '체중(kg)', muscle: '골격근(kg)', fat: '체지방(%)' } as const)[k]}><input aria-label={`${i + 1}번째 ${({ height: '키(cm)', weight: '체중(kg)', muscle: '골격근량(kg)', fat: '체지방률(%)' } as const)[k]}`} inputMode="decimal" value={r[k] ?? ''} onChange={(e) => edit((x) => { x.inbody[i][k] = numOrNull(e.target.value) }, 'inbody')} /></td>
                 ))}
-                <td><textarea aria-label={`${i + 1}번째 기초 체력 특이사항`} rows={2} value={r.fitness_note} onChange={(e) => edit((x) => { x.inbody[i].fitness_note = e.target.value }, 'inbody')} /></td>
-                <td><textarea aria-label={`${i + 1}번째 신체 균형 피드백`} rows={2} value={r.balance_note} onChange={(e) => edit((x) => { x.inbody[i].balance_note = e.target.value }, 'inbody')} /></td>
-                <td>{d.inbody.length > 1 && <button aria-label="닫기" className="ghost small-btn" onClick={() => edit((x) => { x.inbody.splice(i, 1) })}>✕</button>}</td>
+                <td className="ib-note" data-label="기초 체력 특이사항"><textarea aria-label={`${i + 1}번째 기초 체력 특이사항`} rows={2} value={r.fitness_note} onChange={(e) => edit((x) => { x.inbody[i].fitness_note = e.target.value }, 'inbody')} /></td>
+                <td className="ib-note" data-label="신체 균형·고관절 가동성 피드백"><textarea aria-label={`${i + 1}번째 신체 균형 피드백`} rows={2} value={r.balance_note} onChange={(e) => edit((x) => { x.inbody[i].balance_note = e.target.value }, 'inbody')} /></td>
+                <td className="ib-del">{d.inbody.length > 1 && <button aria-label={`${i + 1}번째 측정 줄 지우기`} className="ghost small-btn" onClick={() => edit((x) => { x.inbody.splice(i, 1) })}>✕</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -369,6 +380,7 @@ async function shrink(file: File): Promise<{ media_type: string; data: string }>
 /* ---------------- 달별 변화 ---------------- */
 
 function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | null {
+  const narrow = useNarrow()
   if (!recs.length) return null
   const months = recs.map((r) => r.month)
   const body = recs.map((r) => lastInbody(r.data))
@@ -412,7 +424,7 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
       )}
 
       <h4>품새 기량 점수 <span className="muted small">수치 비교 (지난달 대비 ▲▼)</span></h4>
-      <NumTable months={months} rows={[{ label: '기량 평균', values: recs.map((r) => avgScore(r.data)), bold: true }, ...scoreSeries.map((x) => ({ label: x.label, values: x.values }))]} />
+      <NumTable months={months} rows={[{ label: '기량 평균', short: '평균', values: recs.map((r) => avgScore(r.data)), bold: true }, ...scoreSeries.map((x) => ({ label: x.label, short: x.label.slice(0, 2), values: x.values }))]} />
 
       <h4>달별로 바뀐 점</h4>
       <div className="gb-difflist">
@@ -428,7 +440,28 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
       </div>
 
       <h4>한눈에 보기</h4>
-      <div className="table-wrap">
+      {narrow ? (<>
+        <NumTable months={months} rows={[
+          { label: '키', unit: 'cm', values: body.map((b) => b?.height ?? null), good: 0 },
+          { label: '체중', unit: 'kg', values: body.map((b) => b?.weight ?? null), good: 0 },
+          { label: '골격근', unit: 'kg', values: body.map((b) => b?.muscle ?? null), good: 1 },
+          { label: '체지방', unit: '%', values: body.map((b) => b?.fat ?? null), good: -1 }
+        ]} />
+        <table className="gb-table gb-kv">
+          <tbody>
+            {PROFILE_FIELDS.map(([k, label]) => {
+              const last = recs[recs.length - 1].data.profile[k] || ''
+              let since = ''
+              for (let i = recs.length - 1; i > 0; i--) if ((recs[i - 1].data.profile[k] || '') !== (recs[i].data.profile[k] || '')) { since = recs[i].month; break }
+              return <tr key={k}><th>{label}</th><td className={since ? 'changed' : ''}>{last || '·'}{since && <small className="muted"> ({mLabel(since)} 바뀜)</small>}</td></tr>
+            })}
+          </tbody>
+        </table>
+        {recs.some((r) => r.data.injury) && <div className="gb-injury">
+          <b className="small">부상·컨디션</b>
+          {recs.filter((r) => r.data.injury).map((r) => <p key={r.month} className="small"><span className="muted">{mLabelY(r.month)}</span> {r.data.injury}</p>)}
+        </div>}
+      </>) : <div className="table-wrap">
         <table className="gb-table gb-overview">
           <thead><tr><th></th>{months.map((m) => <th key={m}>{mLabelY(m)}</th>)}</tr></thead>
           <tbody>
@@ -442,37 +475,56 @@ function Changes({ recs, name }: { recs: Rec[]; name: string }): JSX.Element | n
             <tr><th>부상·컨디션</th>{recs.map((r) => <td key={r.month} className="gb-text">{r.data.injury || '·'}</td>)}</tr>
           </tbody>
         </table>
-      </div>
+      </div>}
     </div>
   )
 }
 
 const COLORS = ['#2563eb', '#16a34a', '#ea580c', '#9333ea']
 
-/** 달별 수치 표: 지난 값보다 오르면 ▲(초록), 내리면 ▼(빨강) */
-function NumTable({ months, rows }: { months: string[]; rows: { label: string; values: (number | null)[]; unit?: string; bold?: boolean; plain?: boolean }[] }): JSX.Element {
+type NumRow = { label: string; short?: string; values: (number | null)[]; unit?: string; bold?: boolean; plain?: boolean; good?: 1 | -1 | 0 }
+/** 달별 수치 표: 지난 값보다 좋아지면 초록, 나빠지면 빨강 (▲▼는 오르내림).
+ *  넓은 화면은 달이 가로, 휴대폰은 달이 세로(좌우 스크롤 없음). */
+function NumTable({ months, rows }: { months: string[]; rows: NumRow[] }): JSX.Element {
+  const narrow = useNarrow()
+  const cell = (r: NumRow, i: number): JSX.Element => {
+    const v = r.values[i]
+    let prev: number | null = null
+    for (let j = i - 1; j >= 0; j--) if (r.values[j] != null) { prev = r.values[j]; break }
+    const d = v != null && prev != null ? Math.round((v - prev) * 10) / 10 : 0
+    const good = r.plain ? 0 : r.good ?? 1
+    const cls = !d || !good ? '' : (d > 0) === (good > 0) ? 'up' : 'down'
+    return <td key={i} className={cls}>{v == null ? '·' : <>{v}{narrow ? '' : r.unit ?? ''}{d !== 0 && !r.plain && <small> {d > 0 ? '▲' : '▼'}{Math.abs(d)}</small>}</>}</td>
+  }
+  const total = (r: NumRow): JSX.Element => {
+    const has = r.values.filter((v): v is number => v != null)
+    const t = has.length >= 2 ? Math.round((has[has.length - 1] - has[0]) * 10) / 10 : null
+    const good = r.plain ? 0 : r.good ?? 1
+    const cls = !t || !good ? '' : (t > 0) === (good > 0) ? 'up' : 'down'
+    return <td className={`gb-delta ${cls}`}>{t == null ? '·' : t === 0 ? '그대로' : `${t > 0 ? '+' : ''}${t}${narrow ? '' : r.unit ?? ''}`}</td>
+  }
+  // 값이 하나도 없는 달은 휴대폰에서 줄을 빼서 짧게
+  const idx = months.map((_, i) => i).filter((i) => !narrow || rows.some((r) => !r.plain && r.values[i] != null))
+  if (narrow) return (
+    <table className="gb-table gb-overview gb-num gb-num-v">
+      <thead><tr><th>달</th>{rows.map((r) => <th key={r.label} className={r.bold ? 'gb-avg-col' : ''}>{r.short ?? r.label}{r.unit && <small>{r.unit}</small>}</th>)}</tr></thead>
+      <tbody>
+        {idx.map((i) => <tr key={months[i]}><th>{mLabelY(months[i])}</th>{rows.map((r) => cell(r, i))}</tr>)}
+        {!idx.length && <tr><td colSpan={rows.length + 1} className="muted tiny">아직 기록이 없어요</td></tr>}
+        <tr className="gb-avg-row"><th>변화</th>{rows.map((r) => <Fragment key={r.label}>{total(r)}</Fragment>)}</tr>
+      </tbody>
+    </table>
+  )
   return (
     <div className="table-wrap">
       <table className="gb-table gb-overview gb-num">
         <thead><tr><th></th>{months.map((m) => <th key={m}>{mLabelY(m)}</th>)}<th>변화</th></tr></thead>
         <tbody>
-          {rows.map((r) => {
-            const has = r.values.map((v, i) => [v, i] as const).filter(([v]) => v != null) as [number, number][]
-            const first = has[0]?.[0], last = has[has.length - 1]?.[0]
-            const total = has.length >= 2 ? Math.round((last - first) * 10) / 10 : null
-            return (
-              <tr key={r.label} className={r.bold ? 'gb-avg-row' : ''}>
-                <th>{r.label}</th>
-                {r.values.map((v, i) => {
-                  const prev = has.filter(([, j]) => j < i).pop()?.[0]
-                  const d = v != null && prev != null ? Math.round((v - prev) * 10) / 10 : 0
-                  const cls = r.plain || !d ? '' : d > 0 ? 'up' : 'down'
-                  return <td key={i} className={cls}>{v == null ? '·' : <>{v}{r.unit ?? ''}{cls && <small> {d > 0 ? '▲' : '▼'}{Math.abs(d)}</small>}</>}</td>
-                })}
-                <td className={`gb-delta ${r.plain || !total ? '' : total > 0 ? 'up' : 'down'}`}>{total == null ? '·' : total === 0 ? '그대로' : `${total > 0 ? '+' : ''}${total}${r.unit ?? ''}`}</td>
-              </tr>
-            )
-          })}
+          {rows.map((r) => (
+            <tr key={r.label} className={r.bold ? 'gb-avg-row' : ''}>
+              <th>{r.label}</th>{months.map((_, i) => cell(r, i))}{total(r)}
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -634,6 +686,7 @@ function TeamStats({ students, scope, setScope, onPick }: {
   const [rows, setRows] = useState<{ student_id: string; month: string; data: GrowthData }[] | null>(null)
   const [range, setRange] = useKeep<Range>('gb-range', { preset: '3', from: shiftMonth(thisMonth(), -3), to: thisMonth() })
   const [sortBy, setSortBy] = useState<string>('avg')
+  const narrow = useNarrow()
   useEffect(() => {
     supabase.from('growth_books').select('student_id,month,data').order('month').then(({ data }) =>
       setRows(((data as { student_id: string; month: string; data: GrowthData }[]) ?? []).map((r) => ({ ...r, data: normalize(r.data) }))))
@@ -676,6 +729,8 @@ function TeamStats({ students, scope, setScope, onPick }: {
     return (dy.b - dy.a) * g - (dx.b - dx.a) * g
   })
   const avgAgg = agg[0]
+  // 휴대폰: 기량 평균 + 지금 정렬 기준만 (좌우 스크롤 없이)
+  const rankCols = narrow ? METRICS.filter((m) => m.k === 'avg' || m.k === sortBy) : METRICS
 
   if (rows === null) return <p className="muted center">불러오는 중…</p>
   return (
@@ -710,24 +765,24 @@ function TeamStats({ students, scope, setScope, onPick }: {
 
       <h3 className="gb-sec">달별 팀 평균 기량 <span className="muted small">수치 비교 (지난달 대비 ▲▼)</span></h3>
       <NumTable months={months} rows={[
-        { label: '기량 평균', values: monthAvg(avgScore), bold: true },
-        ...SCORE_FIELDS.map(([k]) => ({ label: SHORT[k], values: monthAvg((d) => d.scores[k]) })),
-        { label: '기록한 학생', values: recorded, unit: '명', plain: true }
+        { label: '기량 평균', short: '평균', values: monthAvg(avgScore), bold: true },
+        ...SCORE_FIELDS.map(([k]) => ({ label: SHORT[k], short: SHORT[k].slice(0, 2), values: monthAvg((d) => d.scores[k]) })),
+        { label: '기록한 학생', short: '기록', values: recorded, unit: '명', plain: true }
       ]} />
 
       <h3 className="gb-sec">항목별 팀 평균 변화</h3>
       <div className="table-wrap">
         <table className="gb-table gb-cmp-table">
-          <thead><tr><th>항목</th><th>시작 평균</th><th>끝 평균</th><th>변화</th><th>오름 / 그대로 / 내려감</th></tr></thead>
+          <thead><tr><th>항목</th><th>시작 평균</th><th>끝 평균</th><th>변화</th></tr></thead>
           <tbody>
             {agg.map((x) => (
               <tr key={x.m.k} className={x.m.k === 'avg' ? 'gb-avg-row' : ''}>
                 <th>{x.m.label}</th>
                 {x.n ? (<>
                   <td>{x.a}{x.m.unit}</td><td>{x.b}{x.m.unit}</td>
-                  <td className={`gb-delta ${diffCls(x.b - x.a, x.m.good)}`}>{x.b === x.a ? '그대로' : `${x.b > x.a ? '▲' : '▼'} ${sign(x.b - x.a)}${x.m.unit}`}</td>
-                  <td className="small">{x.up} / {x.same} / {x.down} <span className="muted tiny">({x.n}명)</span></td>
-                </>) : <td colSpan={4} className="muted tiny">비교할 기록 없음</td>}
+                  <td className={`gb-delta ${diffCls(x.b - x.a, x.m.good)}`}>{x.b === x.a ? '그대로' : `${x.b > x.a ? '▲' : '▼'} ${sign(x.b - x.a)}${x.m.unit}`}
+                    <span className="gb-ud">오름 {x.up} · 그대로 {x.same} · 내림 {x.down} ({x.n}명)</span></td>
+                </>) : <td colSpan={3} className="muted tiny">비교할 기록 없음</td>}
               </tr>
             ))}
           </tbody>
@@ -735,21 +790,29 @@ function TeamStats({ students, scope, setScope, onPick }: {
       </div>
 
       <h3 className="gb-sec">학생별 변화 <span className="muted small">(이름을 누르면 그 학생 기간 비교로)</span></h3>
+      {narrow ? (
+        <label className="gb-sortsel small">순서
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
+            {METRICS.filter((m) => m.good !== 0).map((m) => <option key={m.k} value={m.k}>{m.label} 많이 좋아진 순</option>)}
+          </select>
+        </label>
+      ) : (
       <div className="pills small">
-        <span className="muted tiny">순서:</span>
-        {METRICS.filter((m) => m.good !== 0).map((m) => (
-          <button key={m.k} className={sortBy === m.k ? 'pill on' : 'pill'} onClick={() => setSortBy(m.k)}>{m.label} 많이 좋아진 순</button>
-        ))}
-      </div>
+          <span className="muted tiny">순서:</span>
+          {METRICS.filter((m) => m.good !== 0).map((m) => (
+            <button key={m.k} className={sortBy === m.k ? 'pill on' : 'pill'} onClick={() => setSortBy(m.k)}>{m.label} 많이 좋아진 순</button>
+          ))}
+        </div>
+      )}
       <div className="table-wrap">
         <table className="gb-table gb-rank">
-          <thead><tr><th>#</th><th>이름</th>{METRICS.map((m) => <th key={m.k}>{m.label}</th>)}</tr></thead>
+          <thead><tr><th>#</th><th>이름</th>{rankCols.map((m) => <th key={m.k}>{m.label}</th>)}</tr></thead>
           <tbody>
             {sorted.map((p, i) => (
               <tr key={p.s.id}>
                 <td>{p.pairs[sortBy] ? i + 1 : ''}</td>
                 <th><button className="link-btn" onClick={() => onPick(p.s.id)}>{p.s.name}</button>{!p.recs && <span className="muted tiny"> 기록 없음</span>}</th>
-                {METRICS.map((m) => {
+                {rankCols.map((m) => {
                   const x = p.pairs[m.k]
                   return <td key={m.k} className={x ? `gb-delta ${diffCls(x.b - x.a, m.good)}` : 'muted'}>{x ? <>{x.a}→{x.b} <small>{x.b === x.a ? '' : sign(x.b - x.a)}</small></> : '·'}</td>
                 })}
