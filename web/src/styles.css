@@ -1258,3 +1258,13 @@ button:focus-visible, a:focus-visible, [data-kbd]:focus-visible, [role=button]:f
   .gb-views, .gb-range .pills { flex-wrap: wrap; overflow: visible; }
   .gb-views .pill { flex: 1 1 auto; }
 }
+
+/* 아이폰: 날짜 칸이 기본 최소 너비 때문에 칸 밖으로 튀어나와 창이 좌우로 밀리던 것 막기 */
+.grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.grid3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr); }
+.grid2 > *, .grid3 > *, .sheet label { min-width: 0; }
+input[type=date], input[type=time], input[type=month], input[type=datetime-local] { min-width: 0; min-height: 2.6em; max-width: 100%; -webkit-appearance: none; appearance: none; }
+input[type=date]::-webkit-date-and-time-value, input[type=time]::-webkit-date-and-time-value, input[type=month]::-webkit-date-and-time-value { text-align: left; }
+.sheet { overflow-x: hidden; overflow-y: auto; }
+.sheet > * { max-width: 100%; }
+html, body { overflow-x: clip; }
