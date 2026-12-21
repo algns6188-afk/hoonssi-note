@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase, errText, type Student } from '../supabase'
 import { useKeep } from '../keep'
-import { KUP, POOM, DAN, ALL_BELTS, beltKind, beltStyle, nextBelt, legacyBelt, type BeltKind } from '../belts'
+import { KUP, KUP_PLUS, POOM, DAN, ALL_BELTS, beltKind, beltStyle, nextBelt, legacyBelt, normBelt, type BeltKind } from '../belts'
 import type { StudentFull } from './StudentForm'
 import { attendsOn, daySessionSummary, SESSION_TIMES } from '../sessions'
 import { holidaysBetween, loadExtraHolidays } from '../holidays'
@@ -100,8 +100,9 @@ export default function BeltBoard({ students, reload }: { students: Student[]; r
   // 기억해 둔 부가 지금은 없는 부면 전체로
   const sess = sess0 === 'all' || (sess0 === 'none' ? hasNone : sessNos.includes(Number(sess0))) ? sess0 : 'all'
   const sessOk = (s: StudentFull): boolean => sess === 'all' || (sess === 'none' ? !s.session_no : inSess(s, Number(sess)))
-  const list = useMemo(() => activeAll.filter(sessOk).map((s) => ({ s, belt: s.id in local ? local[s.id] : s.belt_rank ?? null })), [activeAll, local, sess])
-  const kup = list.filter((x) => beltKind(x.belt) !== 'poom')        // 미정도 유급자 쪽에서 보여 줌
+  const list = useMemo(() => activeAll.filter(sessOk).map((s) => ({ s, belt: s.id in local ? local[s.id] : normBelt(s.belt_rank) })), [activeAll, local, sess])
+  // 미정도 유급자 쪽에서 보여 줌. 1품은 국기원 다음 단계라 유급자 쪽에도 같이 보여 줌
+  const kup = list.filter((x) => beltKind(x.belt) !== 'poom' || x.belt === KUP_PLUS)
   const poom = list.filter((x) => beltKind(x.belt) === 'poom')
   const base = kind === 'kup' ? kup : poom
   const count = (b: string): number => base.filter((x) => (b === '미정' ? !x.belt : x.belt === b)).length
@@ -110,7 +111,7 @@ export default function BeltBoard({ students, reload }: { students: Student[]; r
     .filter((x) => !q.trim() || x.s.name.includes(q.trim()) || x.s.code?.includes(q.trim()))
     .filter((x) => !examOn || examPick === 'all' || (examPick === 'out') === isOut(x.s.id))
     .sort((a, b) => ALL_BELTS.indexOf(b.belt ?? '') - ALL_BELTS.indexOf(a.belt ?? '') || a.s.name.localeCompare(b.s.name, 'ko'))
-  const chips = kind === 'kup' ? ['all', ...KUP, '미정'] : ['all', ...POOM, ...DAN]
+  const chips = kind === 'kup' ? ['all', ...KUP, KUP_PLUS, '미정'] : ['all', ...POOM, ...DAN]
 
   const save = async (changes: { id: string; belt: string | null }[], label: string): Promise<void> => {
     if (!changes.length) return
@@ -155,7 +156,7 @@ export default function BeltBoard({ students, reload }: { students: Student[]; r
       </div>
 
       <div className="seg belt-seg">
-        <button className={kind === 'kup' ? 'on' : ''} onClick={() => { setKind('kup'); setPick('all'); setSel(new Set()) }}>유급자 <b>{kup.length}</b>명</button>
+        <button className={kind === 'kup' ? 'on' : ''} onClick={() => { setKind('kup'); setPick('all'); setSel(new Set()) }}>유급자 <b>{kup.filter((x) => x.belt !== KUP_PLUS).length}</b>명{kup.some((x) => x.belt === KUP_PLUS) && <small> +1품 {kup.filter((x) => x.belt === KUP_PLUS).length}</small>}</button>
         <button className={kind === 'poom' ? 'on' : ''} onClick={() => { setKind('poom'); setPick('all'); setSel(new Set()) }}>유품(단)자 <b>{poom.length}</b>명</button>
       </div>
 

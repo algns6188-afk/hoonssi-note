@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, errText, type Student } from '../supabase'
 import { StudentRides } from './Shuttle'
 import { SESSION_TIMES, daySessionSummary } from '../sessions'
-import { KUP, POOM, DAN, beltKind, beltStyle, legacyBelt, type BeltKind } from '../belts'
+import { KUP, POOM, DAN, beltKind, beltStyle, legacyBelt, normBelt, type BeltKind } from '../belts'
 export { SESSION_TIMES }
 
 /** 수련생 상세 정보 (원생 명단 엑셀의 항목들) */
@@ -49,7 +49,7 @@ const EMPTY: Omit<StudentFull, 'id' | 'org_id' | 'created_at'> = {
 /** 한 줄 요약: 초4 · 안산서초 · 2부 */
 export function studentLine(s: Partial<StudentFull>): string {
   const ds = daySessionSummary({ session_no: s.session_no ?? null, attend_days: s.attend_days, day_sessions: s.day_sessions })
-  return [s.belt_rank, s.grade, s.school?.replace(/등학교$|학교$/, ''), ds ? `부 ${ds}` : s.session_no ? `${s.session_no}부` : '', s.class_name].filter(Boolean).join(' · ')
+  return [normBelt(s.belt_rank), s.grade, s.school?.replace(/등학교$|학교$/, ''), ds ? `부 ${ds}` : s.session_no ? `${s.session_no}부` : '', s.class_name].filter(Boolean).join(' · ')
 }
 
 export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
@@ -182,7 +182,7 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
         </div>
       </div>
       <div className="field-label">띠 · 급수{!f.belt_rank && legacyBelt(f) && <span className="muted small"> (예전 기록: {legacyBelt(f)})</span>}</div>
-      <BeltPicker value={f.belt_rank ?? null} onChange={(b) => setF((p) => ({ ...p, belt_rank: b, belt_date: b && b !== (student?.belt_rank ?? null) ? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) : p.belt_date }))} />
+      <BeltPicker value={normBelt(f.belt_rank)} onChange={(b) => setF((p) => ({ ...p, belt_rank: b, belt_date: b && b !== (student?.belt_rank ?? null) ? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) : p.belt_date }))} />
       <label className="belt-date">띠 받은 날 (승급·승품일)<input type="date" value={f.belt_date ?? ''} onChange={(e) => set('belt_date', e.target.value || null)} /></label>
 
       <h3>보호자 연락처</h3>
