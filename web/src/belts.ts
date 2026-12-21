@@ -36,7 +36,7 @@ export function beltStyle(b0: string | null | undefined): { background: string; 
     보라띠: ['#7c3aed', '#fff'], 밤띠: ['#78350f', '#fff'], 빨간띠: ['#dc2626', '#fff'],
     // 국기원: 검·빨·검 / 1품: 검빨띠(반반) / 2품부터·단: 검은띠
     국기원: ['linear-gradient(180deg,#111827 0 33%,#dc2626 33% 67%,#111827 67%)', '#fff', '#111827'],
-    '1품': ['linear-gradient(180deg,#dc2626 50%,#111827 50%)', '#fff', '#111827']
+    '1품': ['linear-gradient(180deg,#111827 50%,#dc2626 50%)', '#fff', '#111827']
   }
   if (b && S[b]) { const [bg, c, bd] = S[b]; return { background: bg, color: c, borderColor: bd ?? 'transparent' } }
   if (b && (b.endsWith('품') || b.endsWith('단'))) return { background: '#111827', color: '#fff', borderColor: '#111827' }
