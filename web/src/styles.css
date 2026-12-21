@@ -1318,3 +1318,4 @@ html, body { overflow-x: clip; }
 .belt-exam-toggle input, .belt-all input { width: 20px !important; height: 20px; min-height: 0; flex: none; margin: 0; }
 .belt-filter .belt-chip { font-size: 13px; padding: 5px 10px; min-height: 34px; gap: 5px; }
 .belt-filter .belt-chip i { width: 14px; height: 9px; }
+.belt-board .sess-pills { flex-wrap: wrap; overflow: visible; }

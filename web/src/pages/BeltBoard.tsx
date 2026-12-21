@@ -3,7 +3,7 @@ import { supabase, errText, type Student } from '../supabase'
 import { useKeep } from '../keep'
 import { KUP, POOM, DAN, ALL_BELTS, beltKind, beltStyle, nextBelt, legacyBelt, type BeltKind } from '../belts'
 import type { StudentFull } from './StudentForm'
-import { attendsOn } from '../sessions'
+import { attendsOn, daySessionSummary, SESSION_TIMES } from '../sessions'
 import { holidaysBetween, loadExtraHolidays } from '../holidays'
 
 /** 우리 도장 심사 규칙: 짝수달에 심사, 그달 결석 5회 이상이면 심사 대상 아님 */
@@ -92,7 +92,15 @@ export default function BeltBoard({ students, reload }: { students: Student[]; r
   const isOut = (id: string): boolean => (absOf(id)?.n ?? 0) >= EXAM_MAX_ABSENT
   const examMonths = useMemo(() => { const cur = kstMonth(); const out: string[] = []; let m = isEven(cur) ? shiftM(cur, 2) : shiftM(cur, 1); for (let i = 0; i < 8; i++, m = shiftM(m, -2)) out.push(m); return out }, [])
 
-  const list = useMemo(() => (students as StudentFull[]).filter((s) => s.active).map((s) => ({ s, belt: s.id in local ? local[s.id] : s.belt_rank ?? null })), [students, local])
+  const [sess0, setSess] = useKeep<string>('belt-sess', 'all')    // 'all' | '1'~'6' | 'none'
+  const inSess = (s: StudentFull, n: number): boolean => s.session_no === n || Object.values(s.day_sessions ?? {}).includes(n)
+  const activeAll = useMemo(() => (students as StudentFull[]).filter((s) => s.active), [students])
+  const sessNos = [1, 2, 3, 4, 5, 6].filter((n) => activeAll.some((s) => inSess(s, n)))
+  const hasNone = activeAll.some((s) => !s.session_no)
+  // 기억해 둔 부가 지금은 없는 부면 전체로
+  const sess = sess0 === 'all' || (sess0 === 'none' ? hasNone : sessNos.includes(Number(sess0))) ? sess0 : 'all'
+  const sessOk = (s: StudentFull): boolean => sess === 'all' || (sess === 'none' ? !s.session_no : inSess(s, Number(sess)))
+  const list = useMemo(() => activeAll.filter(sessOk).map((s) => ({ s, belt: s.id in local ? local[s.id] : s.belt_rank ?? null })), [activeAll, local, sess])
   const kup = list.filter((x) => beltKind(x.belt) !== 'poom')        // 미정도 유급자 쪽에서 보여 줌
   const poom = list.filter((x) => beltKind(x.belt) === 'poom')
   const base = kind === 'kup' ? kup : poom
@@ -136,13 +144,23 @@ export default function BeltBoard({ students, reload }: { students: Student[]; r
 
   return (
     <div className="belt-board">
+      <div className="pills sess-pills" role="tablist" aria-label="부">
+        <button role="tab" aria-selected={sess === 'all'} className={sess === 'all' ? 'pill on' : 'pill'} onClick={() => { setSess('all'); setSel(new Set()) }}>전체<span className="pill-count">{activeAll.length}</span></button>
+        {sessNos.map((n) => (
+          <button key={n} role="tab" aria-selected={sess === String(n)} className={sess === String(n) ? 'pill on' : 'pill'} onClick={() => { setSess(String(n)); setSel(new Set()) }}>
+            {n}부 <span className="sess-time">{SESSION_TIMES[n]?.split('~')[0]}</span><span className="pill-count">{activeAll.filter((s) => inSess(s, n)).length}</span>
+          </button>
+        ))}
+        {hasNone && <button role="tab" aria-selected={sess === 'none'} className={sess === 'none' ? 'pill on' : 'pill'} onClick={() => { setSess('none'); setSel(new Set()) }}>미지정<span className="pill-count">{activeAll.filter((s) => !s.session_no).length}</span></button>}
+      </div>
+
       <div className="seg belt-seg">
         <button className={kind === 'kup' ? 'on' : ''} onClick={() => { setKind('kup'); setPick('all'); setSel(new Set()) }}>유급자 <b>{kup.length}</b>명</button>
         <button className={kind === 'poom' ? 'on' : ''} onClick={() => { setKind('poom'); setPick('all'); setSel(new Set()) }}>유품(단)자 <b>{poom.length}</b>명</button>
       </div>
 
       <div className="belt-filter">
-        {chips.map((b) => (
+        {chips.filter((b) => b === 'all' || b === pick || count(b) > 0).map((b) => (
           <button key={b} className={`belt-chip ${pick === b ? 'on' : ''}`} aria-pressed={pick === b} onClick={() => setPick(b)}>
             {b !== 'all' && b !== '미정' && <i style={beltStyle(b)} />}
             {b === 'all' ? '전체' : b} <small>{b === 'all' ? base.length : count(b)}</small>
@@ -187,7 +205,7 @@ export default function BeltBoard({ students, reload }: { students: Student[]; r
                 {absOf(s.id) && <span className={`belt-abs ${isOut(s.id) ? 'out' : ''}`} title={`결석 ${absOf(s.id)!.absent} · 병가 ${absOf(s.id)!.sick} · 체험학습 ${absOf(s.id)!.trip} · 안 나옴 ${absOf(s.id)!.noshow}`}>
                   {isOut(s.id) ? `⛔ 심사 제외 · 결석 ${absOf(s.id)!.n}회` : `결석 ${absOf(s.id)!.n}회`}
                 </span>}
-                <span className="muted tiny">{[s.grade, s.group_name].filter(Boolean).join(' · ')}{!belt && legacyBelt(s) ? ` · 예전: ${legacyBelt(s)}` : ''}{belt && s.belt_date && !(s.id in local) ? ` · ${s.belt_date.slice(2).replace(/-/g, '.')}` : ''}</span>
+                <span className="muted tiny">{[sess === 'all' ? (daySessionSummary(s) ? `부 ${daySessionSummary(s)}` : s.session_no ? `${s.session_no}부` : '') : '', s.grade, s.group_name].filter(Boolean).join(' · ')}{!belt && legacyBelt(s) ? ` · 예전: ${legacyBelt(s)}` : ''}{belt && s.belt_date && !(s.id in local) ? ` · ${s.belt_date.slice(2).replace(/-/g, '.')}` : ''}</span>
               </div>
               <select className="belt-sel" aria-label={`${s.name} 띠`} value={belt ?? ''} disabled={busy} style={beltStyle(belt)}
                 onChange={(e) => save([{ id: s.id, belt: e.target.value || null }], `${s.name} → ${e.target.value || '띠 미정'}`)}>
