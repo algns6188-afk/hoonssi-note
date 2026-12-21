@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase, errText, type Student } from '../supabase'
 import { StudentRides } from './Shuttle'
 import { SESSION_TIMES, daySessionSummary } from '../sessions'
+import { KUP, POOM, DAN, beltKind, beltStyle, legacyBelt, type BeltKind } from '../belts'
 export { SESSION_TIMES }
 
 /** 수련생 상세 정보 (원생 명단 엑셀의 항목들) */
@@ -25,6 +26,7 @@ export interface StudentFull extends Student {
   left_on: string | null
   belt_poom: number | null
   belt_level: number | null
+  belt_rank?: string | null
   belt_date: string | null
   shuttle_use: boolean
   shuttle_note: string
@@ -40,14 +42,14 @@ const RELATIONS = ['어머니', '아버지', '할머니', '할아버지', '보�
 const EMPTY: Omit<StudentFull, 'id' | 'org_id' | 'created_at'> = {
   name: '', code: '', group_name: '초등부', active: true, student_no: '', birth: null, gender: '', phone: '', address: '',
   school: '', grade: '', class_name: '', session_no: null, session_label: '', temp_class: '', instructor: '', notes: '',
-  attend_days: '월,화,수,목,금', day_sessions: {}, joined_on: null, left_on: null, belt_poom: null, belt_level: null, belt_date: null,
+  attend_days: '월,화,수,목,금', day_sessions: {}, joined_on: null, left_on: null, belt_poom: null, belt_level: null, belt_rank: null, belt_date: null,
   shuttle_use: false, shuttle_note: '', siblings_note: '', monthly_fee: null, auto_bill: true
 }
 
 /** 한 줄 요약: 초4 · 안산서초 · 2부 */
 export function studentLine(s: Partial<StudentFull>): string {
   const ds = daySessionSummary({ session_no: s.session_no ?? null, attend_days: s.attend_days, day_sessions: s.day_sessions })
-  return [s.grade, s.school?.replace(/등학교$|학교$/, ''), ds ? `부 ${ds}` : s.session_no ? `${s.session_no}부` : '', s.class_name].filter(Boolean).join(' · ')
+  return [s.belt_rank, s.grade, s.school?.replace(/등학교$|학교$/, ''), ds ? `부 ${ds}` : s.session_no ? `${s.session_no}부` : '', s.class_name].filter(Boolean).join(' · ')
 }
 
 export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
@@ -86,7 +88,6 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
     return { ...p, day_sessions: m }
   })
   const setSession = (n: number | null): void => setF((p) => ({ ...p, session_no: n, session_label: n ? `${n}부 ${SESSION_TIMES[n] ?? ''}`.trim() : '' }))
-  const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(/\D/g, '')) || 0)
 
   const save = async (): Promise<void> => {
     if (!f.name.trim()) return onError('이름을 입력하세요.')
@@ -104,13 +105,16 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
     // 요일별 부: 다니는 요일 중 기본 부와 다른 것만 저장 (서버에 칸이 아직 없으면 비어 있을 땐 안 보냄)
     const daySess = Object.fromEntries(Object.entries(f.day_sessions ?? {}).filter(([d, n]) => days.includes(d) && n && n !== f.session_no))
     if (Object.keys(daySess).length || Object.keys(student?.day_sessions ?? {}).length) row.day_sessions = daySess
+    // 띠: 서버에 칸이 아직 없으면(SQL v34 전) 비어 있을 땐 안 보냄
+    if (f.belt_rank || student?.belt_rank) row.belt_rank = f.belt_rank || null
     const res = student
       ? await supabase.from('students').update(row).eq('id', student.id).select('id').single()
       : await supabase.from('students').insert({ ...row, org_id: org }).select('id').single()
     if (res.error) {
       setBusy(false)
       return onError(/duplicate|unique/i.test(res.error.message) ? '이미 다른 학생이 쓰는 출석번호입니다.'
-        : /day_sessions/.test(res.error.message) ? '요일별 부는 Supabase에서 schema-v33-day-sessions.sql 을 실행한 뒤 저장할 수 있어요.' : errText(res.error))
+        : /day_sessions/.test(res.error.message) ? '요일별 부는 Supabase에서 schema-v33-day-sessions.sql 을 실행한 뒤 저장할 수 있어요.'
+        : /belt_rank/.test(res.error.message) ? '띠는 Supabase에서 schema-v34-belt-rank.sql 을 실행한 뒤 저장할 수 있어요.' : errText(res.error))
     }
     const id = res.data.id as string
     // 보호자 연락처: 바뀐 것만 반영
@@ -177,11 +181,9 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
           })}
         </div>
       </div>
-      <div className="grid3">
-        <label>품·단<input inputMode="numeric" value={f.belt_poom ?? ''} onChange={(e) => set('belt_poom', num(e.target.value))} /></label>
-        <label>급<input inputMode="numeric" value={f.belt_level ?? ''} onChange={(e) => set('belt_level', num(e.target.value))} /></label>
-        <label>품증 획득일<input type="date" value={f.belt_date ?? ''} onChange={(e) => set('belt_date', e.target.value || null)} /></label>
-      </div>
+      <div className="field-label">띠 · 급수{!f.belt_rank && legacyBelt(f) && <span className="muted small"> (예전 기록: {legacyBelt(f)})</span>}</div>
+      <BeltPicker value={f.belt_rank ?? null} onChange={(b) => setF((p) => ({ ...p, belt_rank: b, belt_date: b && b !== (student?.belt_rank ?? null) ? new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10) : p.belt_date }))} />
+      <label className="belt-date">띠 받은 날 (승급·승품일)<input type="date" value={f.belt_date ?? ''} onChange={(e) => set('belt_date', e.target.value || null)} /></label>
 
       <h3>보호자 연락처</h3>
       {contacts.map((c, i) => (
@@ -208,6 +210,29 @@ export function StudentForm({ student, codeHint, groups, onSaved, onError }: {
         <label className="check"><input type="checkbox" checked={!f.active} onChange={(e) => set('active', !e.target.checked)} /> 퇴관 (출석 화면·명단·자동 청구에서 빠짐)</label>
       )}
       <button className="primary big" disabled={busy} onClick={save}>{busy ? '저장 중…' : '저장'}</button>
+    </div>
+  )
+}
+
+/** 띠 고르기: 유급자(색띠) / 유품(단)자 로 크게 나누고 띠마다 누름. 고른 걸 다시 누르면 비움 */
+export function BeltPicker({ value, onChange }: { value: string | null; onChange(b: string | null): void }): JSX.Element {
+  const [kind, setKind] = useState<BeltKind>(() => beltKind(value) ?? 'kup')
+  useEffect(() => { const k = beltKind(value); if (k) setKind(k) }, [value])
+  const chip = (b: string): JSX.Element => (
+    <button type="button" key={b} className={`belt-chip ${value === b ? 'on' : ''}`} aria-pressed={value === b} onClick={() => onChange(value === b ? null : b)}>
+      <i style={beltStyle(b)} />{b}
+    </button>
+  )
+  return (
+    <div className="belt-picker">
+      <div className="seg">
+        <button type="button" className={kind === 'kup' ? 'on' : ''} onClick={() => setKind('kup')}>유급자 <small>색띠</small></button>
+        <button type="button" className={kind === 'poom' ? 'on' : ''} onClick={() => setKind('poom')}>유품(단)자 <small>품·단</small></button>
+      </div>
+      {kind === 'kup' ? <div className="belt-chips">{KUP.map(chip)}</div> : (<>
+        <div className="belt-chips"><span className="belt-row-label">품</span>{POOM.map(chip)}</div>
+        <div className="belt-chips"><span className="belt-row-label">단</span>{DAN.map(chip)}</div>
+      </>)}
     </div>
   )
 }

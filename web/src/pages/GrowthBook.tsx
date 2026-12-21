@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase, errText, type Member, type Student } from '../supabase'
 import { useKeep } from '../keep'
+import { beltKind } from '../belts'
 import type { StudentFull } from './StudentForm'
 
 /* 입시반 "품새 선수단 입시·성장 기록부" — 한 달에 한 장, 달마다 쌓여 이력이 되고 아래에서 달별 변화를 봄 (관리자만) */
@@ -174,7 +175,8 @@ function RecordForm({ student, member, month, setMonth, recs, onSaved }: {
     if (prev) d.profile = { ...prev.data.profile }
     else {
       d.profile.school_grade = [student.school, student.grade].filter(Boolean).join(' ')
-      if (student.belt_poom) d.profile.poom = `${student.belt_poom}${student.belt_poom >= 4 ? '단' : '품'}`
+      if ((student as { belt_rank?: string | null }).belt_rank && beltKind((student as { belt_rank?: string | null }).belt_rank) === 'poom') d.profile.poom = (student as { belt_rank?: string | null }).belt_rank!
+      else if (student.belt_poom) d.profile.poom = `${student.belt_poom}${student.belt_poom >= 4 ? '단' : '품'}`
     }
     return d
   }, [cur, prev, student])

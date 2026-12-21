@@ -1266,7 +1266,7 @@ button:focus-visible, a:focus-visible, [data-kbd]:focus-visible, [role=button]:f
 input[type=date], input[type=time], input[type=month], input[type=datetime-local] { min-width: 0; min-height: 2.6em; max-width: 100%; -webkit-appearance: none; appearance: none; }
 input[type=date]::-webkit-date-and-time-value, input[type=time]::-webkit-date-and-time-value, input[type=month]::-webkit-date-and-time-value { text-align: left; }
 .sheet { overflow-x: hidden; overflow-y: auto; }
-.sheet > * { max-width: 100%; }
+.sheet > *:not(.sheet-head) { max-width: 100%; }
 html, body { overflow-x: clip; }
 
 /* 로그인: 아이디 + @ + 이메일 뒷부분 고르기 */
@@ -1276,3 +1276,45 @@ html, body { overflow-x: clip; }
 .login-id select:not(.on) { color: var(--muted); }
 .login-at { font-weight: 800; color: var(--muted); }
 .login-custom { margin-top: 6px; }
+
+/* 띠·급수 */
+.belt-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 7px 12px; font-size: 14px; min-height: 38px; white-space: nowrap; }
+.belt-chip i { width: 18px; height: 10px; border-radius: 3px; border: 1px solid; flex: none; }
+.belt-chip small { color: var(--muted); font-weight: 700; }
+.belt-chip.on { border-color: #111827; box-shadow: inset 0 0 0 1px #111827; font-weight: 800; background: #f8fafc; }
+.belt-picker { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 10px; }
+.belt-picker .seg small, .belt-seg small { font-size: 11px; color: var(--muted); font-weight: 500; }
+.belt-chips, .belt-filter { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.belt-row-label { width: 20px; font-weight: 800; color: var(--muted); font-size: 13px; }
+.belt-date { max-width: 260px; }
+.field-label { font-size: 14px; font-weight: 700; margin-top: 10px; }
+.belt-board { display: flex; flex-direction: column; gap: 10px; }
+.belt-listhead { display: flex; justify-content: space-between; align-items: center; }
+.belt-all { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.belt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.belt-list li { display: flex; align-items: center; gap: 8px; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; min-width: 0; }
+.belt-list li.on { border-color: #2f5bea; background: #f5f8ff; }
+.belt-list input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+.belt-who { flex: 1; min-width: 0; display: flex; flex-direction: column; cursor: pointer; }
+.belt-who b, .belt-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.belt-sel { flex: 0 0 auto; width: 96px; min-height: 38px; font-weight: 800; border: 1px solid; border-radius: 10px; padding: 4px 6px; }
+.belt-sel option, .belt-sel optgroup { background: #fff; color: #111827; }
+.belt-up { flex: none; width: 38px; height: 38px; border-radius: 10px; font-weight: 800; color: #15803d; }
+.belt-empty { justify-content: center; }
+.belt-bulk { position: sticky; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 4; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: #111827; color: #fff; border-radius: 14px; padding: 10px 12px; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.belt-bulk select { flex: 1 1 140px; min-width: 0; min-height: 38px; }
+.belt-bulk .ghost { color: #fff; }
+@media (min-width: 900px) { .belt-bulk { bottom: 12px; } }
+
+.belt-exam { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+.belt-exam.on { border-color: #fcd34d; background: #fffbeb; }
+.belt-exam p { margin: 0; }
+.belt-exam select { min-height: 38px; }
+.belt-exam-toggle { display: flex; align-items: center; gap: 6px; font-weight: 700; }
+.belt-exam-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.belt-abs { align-self: flex-start; font-size: 11px; font-weight: 700; color: #475569; background: #f1f5f9; border-radius: 6px; padding: 1px 6px; margin: 1px 0; }
+.belt-abs.out { color: #b91c1c; background: #fee2e2; }
+.belt-exam-toggle, .belt-all { flex-direction: row !important; align-items: center; gap: 8px; }
+.belt-exam-toggle input, .belt-all input { width: 20px !important; height: 20px; min-height: 0; flex: none; margin: 0; }
+.belt-filter .belt-chip { font-size: 13px; padding: 5px 10px; min-height: 34px; gap: 5px; }
+.belt-filter .belt-chip i { width: 14px; height: 9px; }
