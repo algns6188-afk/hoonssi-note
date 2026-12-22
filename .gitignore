@@ -3,3 +3,6 @@ out/
 release/
 *.tsbuildinfo
 web/dist/
+
+# 점검용 화면 캡처는 저장소에 올리지 않음
+/*.png

@@ -1319,3 +1319,52 @@ html, body { overflow-x: clip; }
 .belt-filter .belt-chip { font-size: 13px; padding: 5px 10px; min-height: 34px; gap: 5px; }
 .belt-filter .belt-chip i { width: 14px; height: 9px; }
 .belt-board .sess-pills { flex-wrap: wrap; overflow: visible; }
+
+/* ---------- 방학 차량표 ---------- */
+.vac .vac-plans { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.vac .vac-plans li { display: flex; gap: 8px; align-items: center; }
+.vac .vac-plan { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
+.vac .vac-title { font-size: 17px; font-weight: 700; min-width: 0; }
+.vac .vac-head { display: grid; gap: 10px; }
+.vac .vac-back { justify-self: start; padding: 4px 0; }
+.vac .vac-dates { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.vac .vac-dates label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); min-width: 0; }
+.vac .vac-dates input { flex: 1; min-width: 0; }
+.vac-pages { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+.vac-add { display: contents; }
+.vac .vac-page-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 6px; }
+.vac .vac-page-head label { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); min-width: 0; }
+.vac .vac-page-head .seg { min-width: 120px; }
+.vac .vac-check { display: flex; gap: 6px; align-items: center; font-size: 13px; margin: 4px 0; }
+.vac .vac-check input { width: 18px; height: 18px; }
+.vac-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 8px 0; display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; background: #fff; }
+.vac-row > *, .vac .vac-head > *, .vac-names > * { min-width: 0; }
+.vac .row > input, .vac .row > select, .vac .row > label { min-width: 0; }
+.vac .vac-head { grid-template-columns: minmax(0,1fr); }
+.vac-names { grid-template-columns: minmax(0,1fr); }
+.vac-row.sep { background: #f2f2f2; padding: 6px 10px; }
+.vac-row input, .vac-row select { min-width: 0; }
+.vac .vac-place { font-weight: 700; }
+.vac .vac-time { width: 4.6em; flex: none; font-weight: 700; text-align: center; }
+.vac-tools { display: flex; gap: 4px; flex: none; }
+.vac-tools .small-btn { padding: 6px 8px; }
+.vac-dayline { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.vac-days { display: inline-flex; gap: 3px; flex-wrap: wrap; }
+.vac-days button { padding: 4px 6px; min-width: 0; font-size: 13px; border-radius: 8px; }
+.vac-days button.on { background: #fde8ea; border-color: #e11d48; color: #e11d48; font-weight: 700; }
+.vac-names { display: grid; gap: 4px; }
+.vac-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.vac-name > button { padding: 4px 10px; border-radius: 999px; font-size: 14px; font-weight: 600; }
+.vac-name em { font-style: normal; color: #e11d48; }
+.vac-name.on { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; background: #f6f7fb; border-radius: 12px; padding: 4px; }
+.vac-name-edit { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.vac .vac-page-tools { flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.vac-prev { display: grid; gap: 18px; margin: 8px 0; }
+.vac-prev table { width: 100%; border-collapse: collapse; background: #fff; font-family: '맑은 고딕', 'Malgun Gothic', sans-serif; table-layout: fixed; }
+.vac-prev th, .vac-prev td { border: 1px solid #000; padding: 4px; text-align: center; vertical-align: middle; font-size: 12px; font-weight: 700; word-break: keep-all; overflow-wrap: anywhere; }
+.vac-prev th { background: #faf3db; }
+.vac-prev th.t { font-size: 18px; }
+.vac-prev td.s { background: #f2f2f2; }
+.vac-prev .big { font-size: 15px; }
+.vac-prev .a { font-weight: 400; }
+.vac-prev .r { color: #f00; } .vac-prev .b { color: #00f; }

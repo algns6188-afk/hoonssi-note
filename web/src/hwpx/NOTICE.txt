@@ -1,0 +1,5 @@
+header.xml 은 python-hwpx 의 빈 문서 틀(Skeleton.hwpx)에서 가져와 맑은 고딕 글꼴을 더한 것입니다.
+
+python-hwpx
+Copyright 2025-2026 airmang
+Licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0)

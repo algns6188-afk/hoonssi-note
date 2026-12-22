@@ -10,6 +10,7 @@ import { AssistantFab } from './Assistant'
 import { StudentForm, studentLine, type StudentFull } from './StudentForm'
 import { useFamilies } from '../family'
 import ShuttleTab, { ShuttleAreasPage } from './Shuttle'
+import VacationShuttle from './VacationShuttle'
 import { DailyBook, MonthlyBook, TodayBoard } from './AttendanceBook'
 import { InstallBanner, InstallGuide } from '../install'
 import { downloadBackup, lastBackupDays } from '../backup'
@@ -27,7 +28,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
   const [tab, setTab] = useKeep<Tab>('admin-tab', 'today')
   const [kiosk, setKiosk] = useState(false)
   const [att, setAtt] = useKeep<'today' | 'daily' | 'monthly'>('admin-att', 'today')
-  const [shv, setShv] = useKeep<'table' | 'areas'>('admin-shv', 'table')
+  const [shv, setShv] = useKeep<'table' | 'vac' | 'areas'>('admin-shv', 'table')
   const [stv0, setStv] = useKeep<'list' | 'belt' | 'growth'>('admin-stv', 'list')   // 학생 > 학생 관리 / 입시반 기록부(관리자만)
   const isAdmin = member.role === 'admin'
   const todoCount = useOpenTodoCount()
@@ -61,7 +62,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       <header className="m-head">
         <div className="logo">강</div>
         <div className="grow">
-          <div className="m-title">{tab === 'todo' && tdv === 'cal' ? '일정표' : tab === 'students' && stv === 'growth' ? '입시·성장 기록부' : tab === 'students' && stv === 'belt' ? '띠 · 급수 관리' : tab === 'shuttle' && shv === 'areas' ? '운행 구역 표시' : tab === 'today' && att !== 'today' ? (att === 'daily' ? '일별 출석부' : '월별 출석부') : { todo: '할 일 · 메모', today: '오늘 출석', students: '학생 관리', billing: '수납 관리', shuttle: '강철셔틀 · 차량표', timeline: '타임라인', more: '더보기' }[tab]}</div>
+          <div className="m-title">{tab === 'todo' && tdv === 'cal' ? '일정표' : tab === 'students' && stv === 'growth' ? '입시·성장 기록부' : tab === 'students' && stv === 'belt' ? '띠 · 급수 관리' : tab === 'shuttle' && shv === 'areas' ? '운행 구역 표시' : tab === 'shuttle' && shv === 'vac' ? '방학 차량표' : tab === 'today' && att !== 'today' ? (att === 'daily' ? '일별 출석부' : '월별 출석부') : { todo: '할 일 · 메모', today: '오늘 출석', students: '학생 관리', billing: '수납 관리', shuttle: '강철셔틀 · 차량표', timeline: '타임라인', more: '더보기' }[tab]}</div>
           <div className="muted small">{member.display_name} · {member.role === 'admin' ? '관리자' : '선생님'}</div>
         </div>
       </header>
@@ -96,12 +97,13 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
       {tab === 'billing' && <BillingTab students={students} member={member} />}
       {tab === 'shuttle' && (
         <div className="att-subtabs">
-          {([['table', '차량표'], ['areas', '운행 구역']] as const).map(([id, label]) => (
+          {([['table', '차량표'], ['vac', '🏖 방학 차량표'], ['areas', '운행 구역']] as const).map(([id, label]) => (
             <button key={id} className={shv === id ? 'pill on' : 'pill'} onClick={() => setShv(id)}>{label}</button>
           ))}
         </div>
       )}
       {tab === 'shuttle' && shv === 'table' && <ShuttleTab students={students} member={member} />}
+      {tab === 'shuttle' && shv === 'vac' && <VacationShuttle students={students} member={member} />}
       {tab === 'shuttle' && shv === 'areas' && <ShuttleAreasPage member={member} />}
       {(tab === 'more' || tab === 'timeline') && (
         <div className="att-subtabs">
@@ -120,7 +122,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
             </button>
             {id === 'shuttle' && tab === 'shuttle' && (
               <div className="subnav">
-                {([['table', '차량표'], ['areas', '운행 구역']] as const).map(([k, l]) => (
+                {([['table', '차량표'], ['vac', '🏖 방학 차량표'], ['areas', '운행 구역']] as const).map(([k, l]) => (
                   <button key={k} className={shv === k ? 'on' : ''} onClick={() => setShv(k)}>{l}</button>
                 ))}
               </div>
