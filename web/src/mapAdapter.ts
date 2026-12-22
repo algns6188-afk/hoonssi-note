@@ -48,6 +48,9 @@ const fallbackSubs = new Set<() => void>()
 /** 네이버 인증이 나중에 실패했을 때 다시 그리기 */
 export function onMapFallback(cb: () => void): () => void { fallbackSubs.add(cb); return () => fallbackSubs.delete(cb) }
 
+/** 지도에서 빼기 (지도가 먼저 없어졌으면 네이버가 오류를 내서 화면이 멈추므로 조용히 넘김) */
+const off = (o: any): void => { try { o.setMap(null) } catch { /* 지도가 이미 없음 */ } }
+
 function naverMap(el: HTMLElement, center: LL, zoom: number): MapAdapter {
   const N = window.naver.maps
   const P = (ll: LL): any => new N.LatLng(ll[0], ll[1])
@@ -66,15 +69,15 @@ function naverMap(el: HTMLElement, center: LL, zoom: number): MapAdapter {
     marker: (ll, html, size, title, z, anchor) => {
       const a = anchor ?? [size / 2, size / 2]
       const m = new N.Marker({ position: P(ll), map, title, zIndex: z ?? 100, icon: { content: html, anchor: new N.Point(a[0], a[1]) } })
-      return { setPos: (p) => m.setPosition(P(p)), remove: () => m.setMap(null) }
+      return { setPos: (p) => m.setPosition(P(p)), remove: () => off(m) }
     },
     polyline: (lls, o) => {
       const l = new N.Polyline({ map, path: lls.map(P), strokeColor: o.color, strokeWeight: o.weight, strokeOpacity: o.opacity ?? 1, strokeStyle: o.dashed ? 'shortdash' : 'solid', strokeLineCap: 'round', strokeLineJoin: 'round' })
-      return { setPath: (p) => l.setPath(p.map(P)), remove: () => l.setMap(null) }
+      return { setPath: (p) => l.setPath(p.map(P)), remove: () => off(l) }
     },
     polygon: (lls, o) => {
       const g = new N.Polygon({ map, paths: [lls.map(P)], fillColor: o.fill, fillOpacity: o.fillOpacity, strokeColor: o.stroke, strokeWeight: o.weight, strokeOpacity: o.strokeOpacity ?? 0.8, strokeStyle: o.dashed ? 'shortdash' : 'solid', clickable: false })
-      return { setPath: (p) => g.setPaths([p.map(P)]), remove: () => g.setMap(null) }
+      return { setPath: (p) => g.setPaths([p.map(P)]), remove: () => off(g) }
     },
     onClick: (cb) => { N.Event.addListener(map, 'click', (e: any) => cb(e.coord.lat(), e.coord.lng())) },
     handle: (ll, html, size, o) => {
@@ -93,7 +96,7 @@ function naverMap(el: HTMLElement, center: LL, zoom: number): MapAdapter {
         node.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now() }, { passive: true })
         node.addEventListener('touchend', (e) => { const t = e.changedTouches[0]; if (st && Date.now() - st < 500 && Math.hypot(t.clientX - sx, t.clientY - sy) < 10) tap(); st = 0 }, { passive: true })
       }
-      return { setPos: (p) => m.setPosition(P(p)), remove: () => m.setMap(null) }
+      return { setPos: (p) => m.setPosition(P(p)), remove: () => off(m) }
     },
     destroy: () => { try { map.destroy() } catch { /* 없음 */ } }
   }

@@ -276,7 +276,7 @@ function RouteMap({ data, run, list, trip, place, mineIds, parent }: {
 }
 
 /** 화면 너비가 px 이상인지 (창 크기 바꾸면 따라 바뀜) */
-function useWide(px: number): boolean {
+export function useWide(px: number): boolean {
   const q = `(min-width: ${px}px)`
   const [ok, setOk] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches)
   useEffect(() => {

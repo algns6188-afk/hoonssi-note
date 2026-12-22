@@ -5,6 +5,8 @@ import { useKeep } from '../keep'
 import { buildHwpx, pageTitle, type VacData, type VacName, type VacPage, type VacRow } from '../hwpx'
 import { loadShuttle, type ShuttleData } from './Shuttle'
 import { SESSION_TIMES } from '../sessions'
+import VacMap, { type KnownStop } from './VacMap'
+import { useWide } from './ShuttleLive'
 
 interface Plan { id: string; title: string; start_day: string | null; end_day: string | null; data: VacData; updated_at?: string }
 
@@ -163,8 +165,15 @@ export default function VacationShuttle({ students, member }: { students: Studen
     } catch (e) { setErr(errText(e)) }
   }
 
-  const stopsList = useRef<{ name: string; address: string }[]>([])
-  useEffect(() => { loadShuttle().then((d) => { stopsList.current = d.stops.filter((s) => s.active).map((s) => ({ name: s.name, address: s.address })) }).catch(() => undefined) }, [])
+  const [stopsList, setStopsList] = useState<KnownStop[]>([])
+  useEffect(() => { loadShuttle().then((d) => setStopsList(d.stops.filter((s) => s.active).map((s) => ({ name: s.name, address: s.address, lat: s.lat, lng: s.lng })))).catch(() => undefined) }, [])
+  const wide = useWide(1100)
+  const [showMap, setShowMap] = useKeep('vac-map', true)
+  const [activeRow, setActiveRow] = useState<string | null>(null)
+  const pickRow = (id: string): void => {
+    setActiveRow(id)
+    document.getElementById(`vac-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
   const studentNames = useMemo(() => [...new Set(students.filter((s) => s.active).map((s) => s.name))].sort((a, b) => a.localeCompare(b, 'ko')), [students])
 
   // 이 쪽에 이미 들어간 이름 (빠진 아이 찾기용)
@@ -220,6 +229,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
         <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="primary" onClick={async () => { await flush(); download(plan.title, pages) }} disabled={!pages.length}>📄 한글 파일로 받기</button>
           <button className="small-btn" onClick={() => setPreview((v) => !v)}>{preview ? '편집으로' : '👀 미리보기'}</button>
+          <button className={showMap ? 'small-btn on' : 'small-btn'} onClick={() => setShowMap((v) => !v)}>🗺 지도 {showMap ? '숨기기' : '보기'}</button>
           <span className="muted tiny grow" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{{ '': '', wait: '고치는 중…', saving: '저장 중…', saved: '✓ 저장됨', error: '⚠ 저장 실패' }[save]}</span>
         </div>
       </div>
@@ -233,6 +243,8 @@ export default function VacationShuttle({ students, member }: { students: Studen
         <AddPage pages={pages} onAdd={(pg) => { setPages((ps) => [...ps, pg]); setPageId(pg.id) }} />
       </div>
 
+      <div className={showMap && !preview && page ? 'vac-split' : ''}>
+      {!wide && showMap && !preview && page && <div className="card vac-map-card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} /></div>}
       {preview ? <Preview pages={pages} /> : page && (
         <div className="card vac-page">
           <div className="vac-page-head">
@@ -252,7 +264,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
           <p className="muted tiny" style={{ margin: '4px 0 8px' }}>한글 제목: <b>{pageTitle(page)} <span style={{ color: page.word === '등원' ? '#e11d48' : '#2563eb' }}>{page.word}</span></b></p>
 
           {page.rows.map((r, i) => (
-            <div key={r.id} className={r.kind === 'sep' ? 'vac-row sep' : 'vac-row'}>
+            <div key={r.id} id={`vac-row-${r.id}`} className={`${r.kind === 'sep' ? 'vac-row sep' : 'vac-row'}${activeRow === r.id ? ' active' : ''}`} onFocusCapture={() => { if (r.kind === 'stop') setActiveRow(r.id) }}>
               {r.kind === 'sep' ? (
                 <div className="row" style={{ alignItems: 'center' }}>
                   <select className="grow" value={['태권도장 하차', '태권도장 도보 이동'].includes(r.text) ? r.text : '직접'} onChange={(e) => { if (e.target.value !== '직접') setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, text: e.target.value } : x))) }}>
@@ -261,7 +273,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
                   <RowTools i={i} n={page.rows.length} onMove={(d) => setRows((rs) => move(rs, i, d))} onDel={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} />
                 </div>
               ) : (
-                <StopEditor row={r} four={page.word === '하원' && page.next !== null} nextLabel={page.next ?? ''} stops={stopsList.current} names={studentNames}
+                <StopEditor row={r} four={page.word === '하원' && page.next !== null} nextLabel={page.next ?? ''} stops={stopsList} names={studentNames}
                   onChange={(nr) => setRows((rs) => rs.map((x) => (x.id === r.id ? nr : x)))}
                   tools={<RowTools i={i} n={page.rows.length} onMove={(d) => setRows((rs) => move(rs, i, d))} onDel={() => { if (!r.names.length && !r.next.length || confirm('이 정류장 줄을 지울까요?')) setRows((rs) => rs.filter((x) => x.id !== r.id)) }} />} />
               )}
@@ -282,6 +294,9 @@ export default function VacationShuttle({ students, member }: { students: Studen
           </div>
         </div>
       )}
+
+      {wide && showMap && !preview && page && <div className="vac-split-map card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} /></div>}
+      </div>
 
       <Missing students={students} placed={placed} />
 

@@ -1368,3 +1368,12 @@ html, body { overflow-x: clip; }
 .vac-prev .big { font-size: 15px; }
 .vac-prev .a { font-weight: 400; }
 .vac-prev .r { color: #f00; } .vac-prev .b { color: #00f; }
+.vac-map-box { height: 300px; border-radius: 12px; overflow: hidden; z-index: 0; background: #eef0f4; }
+.vac-row.active { border-color: #e0a100; box-shadow: 0 0 0 3px rgba(224,161,0,.25); }
+.vac .small-btn.on { background: var(--brand-soft); color: var(--brand); border-color: transparent; font-weight: 700; }
+@media (min-width: 1100px) {
+  .vac-split { display: grid; grid-template-columns: minmax(420px, 680px) minmax(360px, 1fr); gap: 16px; align-items: start; }
+  .vac-split > .card { margin-top: 0; }
+  .vac-split-map { position: sticky; top: 12px; max-width: none !important; }
+  .vac-split-map .vac-map-box { height: calc(100vh - 140px); min-height: 420px; }
+}
