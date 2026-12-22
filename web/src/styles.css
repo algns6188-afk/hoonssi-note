@@ -1400,3 +1400,10 @@ html, body { overflow-x: clip; }
 .vac-ref .gone, .vac-cmp .gone { color: #c23d22; text-decoration: line-through; }
 .vac-ref .moved, .vac-cmp .moved { color: #c27800; }
 .vac-split-map.vac-cmp-card { max-height: calc(100vh - 24px); overflow: auto; }
+.vac-ins { position: relative; height: 14px; margin: -4px 0; display: flex; align-items: center; justify-content: center; }
+.vac-ins::before { content: ''; position: absolute; left: 8px; right: 8px; top: 50%; border-top: 1px dashed transparent; }
+.vac-ins:hover::before, .vac-ins.open::before { border-top-color: #b9c0cf; }
+.vac-ins-btn { position: relative; z-index: 1; width: 26px; height: 26px; padding: 0; border-radius: 50%; font-size: 15px; line-height: 1; color: var(--brand); background: #fff; border: 1px solid #d5dae4; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.vac-ins-btn:hover { background: var(--brand-soft); border-color: var(--brand); }
+.vac-ins.open { height: auto; margin: 4px 0; }
+.vac-ins-menu { position: relative; z-index: 1; display: inline-flex; gap: 6px; background: #fff; padding: 4px 8px; border-radius: 12px; border: 1px solid #d5dae4; }

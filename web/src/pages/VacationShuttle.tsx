@@ -1,5 +1,5 @@
 /* 방학 차량표: 방학 때 바뀌는 차량 시간·정류장·명단을 미리 짜 두고, 도장에서 쓰던 한글 양식 그대로 .hwpx 로 받기 */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase, errText, type Member, type Student } from '../supabase'
 import { useKeep } from '../keep'
 import { buildHwpx, pageTitle, type VacData, type VacName, type VacPage, type VacRow } from '../hwpx'
@@ -221,6 +221,16 @@ export default function VacationShuttle({ students, member }: { students: Studen
     setPickFor(rowId); setActiveRow(rowId); setSide('map')
     setTimeout(() => document.getElementById('vac-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
   }
+  // 줄 사이에 새 줄 넣기 (위 정류장의 요일을 이어받음)
+  const [insertAt, setInsertAt] = useState<number | null>(null)
+  const insertRow = (at: number, kind: 'stop' | 'sep'): void => {
+    if (!page) return
+    const prev = page.rows.slice(0, at).reverse().find((x) => x.kind === 'stop')
+    const nr: VacRow = kind === 'stop' ? { ...emptyStop(), days: prev && prev.kind === 'stop' ? prev.days : '' } as VacRow : { kind: 'sep', id: rid(), text: page.word === '등원' ? '태권도장 도보 이동' : '태권도장 하차' }
+    setRows((rs) => [...rs.slice(0, at), nr, ...rs.slice(at)])
+    setInsertAt(null); if (kind === 'stop') setActiveRow(nr.id)
+    setTimeout(() => { const el = document.getElementById(`vac-row-${nr.id}`); el?.scrollIntoView({ behavior: 'smooth', block: 'center' }); el?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true }) }, 60)
+  }
   const pickRow = (id: string): void => {
     setActiveRow(id)
     document.getElementById(`vac-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -331,8 +341,9 @@ export default function VacationShuttle({ students, member }: { students: Studen
           <p className="muted tiny" style={{ margin: '4px 0' }}>시간 옆 요일을 누르면 그 요일에만 서는 정류장, 이름을 누르면 그 아이만 타는 요일 (둘 다 빨간 글씨로 나가요). 아무것도 안 누르면 매일.</p>
           <p className="muted tiny" style={{ margin: '4px 0 8px' }}>한글 제목: <b>{pageTitle(page)} <span style={{ color: page.word === '등원' ? '#e11d48' : '#2563eb' }}>{page.word}</span></b></p>
 
-          {page.rows.map((r, i) => (
-            <div key={r.id} id={`vac-row-${r.id}`} className={`${r.kind === 'sep' ? 'vac-row sep' : 'vac-row'}${activeRow === r.id ? ' active' : ''}`} onFocusCapture={() => { if (r.kind === 'stop') setActiveRow(r.id) }}>
+          {page.rows.map((r, i) => (<Fragment key={r.id}>
+            <InsertBar open={insertAt === i} onOpen={() => setInsertAt(insertAt === i ? null : i)} onAdd={(k) => insertRow(i, k)} />
+            <div id={`vac-row-${r.id}`} className={`${r.kind === 'sep' ? 'vac-row sep' : 'vac-row'}${activeRow === r.id ? ' active' : ''}`} onFocusCapture={() => { if (r.kind === 'stop') setActiveRow(r.id) }}>
               {r.kind === 'sep' ? (
                 <div className="row" style={{ alignItems: 'center' }}>
                   <select className="grow" value={['태권도장 하차', '태권도장 도보 이동'].includes(r.text) ? r.text : '직접'} onChange={(e) => { if (e.target.value !== '직접') setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, text: e.target.value } : x))) }}>
@@ -351,7 +362,8 @@ export default function VacationShuttle({ students, member }: { students: Studen
                 <input style={{ marginTop: 6, width: '100%' }} value={r.text} placeholder="구분 줄에 쓸 말" onChange={(e) => setRows((rs) => rs.map((x) => (x.id === r.id ? { ...x, text: e.target.value } : x)))} />
               )}
             </div>
-          ))}
+          </Fragment>))}
+          <InsertBar open={insertAt === page.rows.length} onOpen={() => setInsertAt(insertAt === page.rows.length ? null : page.rows.length)} onAdd={(k) => insertRow(page.rows.length, k)} />
           <div className="row" style={{ flexWrap: 'wrap', marginTop: 8 }}>
             <button onClick={() => { const last = [...page.rows].reverse().find((x) => x.kind === 'stop'); const nr = emptyStop(); if (last && last.kind === 'stop' && nr.kind === 'stop') nr.days = last.days; setRows((rs) => { const at = rs.length && rs[rs.length - 1].kind === 'sep' && page.word === '등원' ? rs.length - 1 : rs.length; return [...rs.slice(0, at), nr, ...rs.slice(at)] }) }}>＋ 정류장</button>
             <button onClick={() => setRows((rs) => [...rs, { kind: 'sep', id: rid(), text: page.word === '등원' ? '태권도장 도보 이동' : '태권도장 하차' }])}>＋ 구분 줄</button>
@@ -390,6 +402,21 @@ function move<T>(a: T[], i: number, d: number): T[] {
   const j = i + d
   if (i < 0 || j < 0 || j >= a.length) return a
   const b = [...a]; [b[i], b[j]] = [b[j], b[i]]; return b
+}
+
+/** 줄 사이 ＋: 누르면 정류장 / 구분 줄 고르기 */
+function InsertBar({ open, onOpen, onAdd }: { open: boolean; onOpen: () => void; onAdd: (k: 'stop' | 'sep') => void }): JSX.Element {
+  return (
+    <div className={open ? 'vac-ins open' : 'vac-ins'}>
+      {open ? (
+        <span className="vac-ins-menu">
+          <button className="small-btn primary" onClick={() => onAdd('stop')}>＋ 정류장</button>
+          <button className="small-btn" onClick={() => onAdd('sep')}>＋ 구분 줄</button>
+          <button className="ghost small-btn" onClick={onOpen}>닫기</button>
+        </span>
+      ) : <button className="vac-ins-btn" onClick={onOpen} aria-label="여기에 줄 넣기" title="여기에 줄 넣기">＋</button>}
+    </div>
+  )
 }
 
 function RowTools({ i, n, onMove, onDel }: { i: number; n: number; onMove: (d: number) => void; onDel: () => void }): JSX.Element {
