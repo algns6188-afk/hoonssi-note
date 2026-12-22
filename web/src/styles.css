@@ -1377,3 +1377,8 @@ html, body { overflow-x: clip; }
   .vac-split-map { position: sticky; top: 12px; max-width: none !important; }
   .vac-split-map .vac-map-box { height: calc(100vh - 140px); min-height: 420px; }
 }
+.vac-pick-hint { display: flex; gap: 8px; align-items: center; background: #fff1d6; color: #7a4d00; border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; font-size: 14px; }
+.vac-map.picking .vac-map-box { outline: 3px solid #e0a100; cursor: crosshair; }
+.vac-missing { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
+.vac-suggest { margin: 0; background: #eef6ff; border-radius: 8px; padding: 6px 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.vac-row .map-hits { margin: 0; }

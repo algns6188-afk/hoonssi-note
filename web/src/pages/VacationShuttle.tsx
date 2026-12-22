@@ -6,7 +6,8 @@ import { buildHwpx, pageTitle, type VacData, type VacName, type VacPage, type Va
 import { loadShuttle, type ShuttleData } from './Shuttle'
 import { SESSION_TIMES } from '../sessions'
 import VacMap, { type KnownStop } from './VacMap'
-import { useWide } from './ShuttleLive'
+import { useWide, placeSearch, type PlaceHit } from './ShuttleLive'
+import { addressQuery, geocode, reverseGeocode, shortAddr, type LL } from '../mapAdapter'
 
 interface Plan { id: string; title: string; start_day: string | null; end_day: string | null; data: VacData; updated_at?: string }
 
@@ -109,9 +110,14 @@ export default function VacationShuttle({ students, member }: { students: Studen
     return () => window.removeEventListener('pagehide', h)
   }, [flush])
 
+  // 가장 최근 상태에 고침을 쌓음 (주소 찾기처럼 늦게 끝나는 일이 그 사이 고친 걸 덮어쓰지 않게)
+  const planRef = useRef(plan)
+  planRef.current = plan
   const change = (fn: (p: Plan) => Plan): void => {
-    if (!plan) return
-    const next = fn(plan)
+    const cur = planRef.current
+    if (!cur) return
+    const next = fn(cur)
+    planRef.current = next
     setPlans((ps) => ps?.map((x) => (x.id === next.id ? next : x)) ?? ps)
     pending.current = next; setSave('wait'); setErr(null)
     if (timer.current) clearTimeout(timer.current)
@@ -120,6 +126,9 @@ export default function VacationShuttle({ students, member }: { students: Studen
   const setPages = (fn: (ps: VacPage[]) => VacPage[]): void => change((p) => ({ ...p, data: { ...p.data, pages: fn(p.data.pages ?? []) } }))
   const setPage = (fn: (pg: VacPage) => VacPage): void => { if (page) setPages((ps) => ps.map((x) => (x.id === page.id ? fn(x) : x))) }
   const setRows = (fn: (rs: VacRow[]) => VacRow[]): void => setPage((pg) => ({ ...pg, rows: fn(pg.rows) }))
+  /** 어느 쪽에 있든 그 줄만 고치기 */
+  const patchRow = (rowId: string, p: Partial<Extract<VacRow, { kind: 'stop' }>>): void =>
+    setPages((ps) => ps.map((pg) => ({ ...pg, rows: pg.rows.map((x) => (x.id === rowId && x.kind === 'stop' ? { ...x, ...p } : x)) })))
 
   async function create(copyFrom?: Plan, fill?: 'shuttle'): Promise<void> {
     await flush()
@@ -170,6 +179,25 @@ export default function VacationShuttle({ students, member }: { students: Studen
   const wide = useWide(1100)
   const [showMap, setShowMap] = useKeep('vac-map', true)
   const [activeRow, setActiveRow] = useState<string | null>(null)
+  // 지도에서 위치 찍기 / 끌어 옮기기
+  const [pickFor, setPickFor] = useState<string | null>(null)
+  const [suggest, setSuggest] = useState<Record<string, string>>({})
+  const placeAt = (rowId: string, ll: LL): void => {
+    patchRow(rowId, { lat: ll[0], lng: ll[1] })
+    setPickFor(null); setActiveRow(rowId)
+    reverseGeocode(ll).then((full) => {
+      if (!full) return
+      const a = shortAddr(full)
+      const r = planRef.current?.data.pages.flatMap((pg) => pg.rows).find((x) => x.id === rowId)
+      if (!r || r.kind !== 'stop') return
+      if (!r.address.trim()) patchRow(rowId, { address: a })
+      else if (r.address.trim() !== a) setSuggest((m) => ({ ...m, [rowId]: a }))
+    })
+  }
+  const startPick = (rowId: string): void => {
+    setPickFor(rowId); setActiveRow(rowId); setShowMap(true)
+    setTimeout(() => document.getElementById('vac-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
+  }
   const pickRow = (id: string): void => {
     setActiveRow(id)
     document.getElementById(`vac-row-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -244,7 +272,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
       </div>
 
       <div className={showMap && !preview && page ? 'vac-split' : ''}>
-      {!wide && showMap && !preview && page && <div className="card vac-map-card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} /></div>}
+      {!wide && showMap && !preview && page && <div className="card vac-map-card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} pickFor={pickFor} onPlace={placeAt} onCancelPick={() => setPickFor(null)} onStartPick={startPick} /></div>}
       {preview ? <Preview pages={pages} /> : page && (
         <div className="card vac-page">
           <div className="vac-page-head">
@@ -275,6 +303,8 @@ export default function VacationShuttle({ students, member }: { students: Studen
               ) : (
                 <StopEditor row={r} four={page.word === '하원' && page.next !== null} nextLabel={page.next ?? ''} stops={stopsList} names={studentNames}
                   onChange={(nr) => setRows((rs) => rs.map((x) => (x.id === r.id ? nr : x)))}
+                  picking={pickFor === r.id} onPickMap={() => (pickFor === r.id ? setPickFor(null) : startPick(r.id))}
+                  suggest={suggest[r.id]} onSuggest={(ok) => { if (ok) patchRow(r.id, { address: suggest[r.id] }); setSuggest((m) => { const n = { ...m }; delete n[r.id]; return n }) }}
                   tools={<RowTools i={i} n={page.rows.length} onMove={(d) => setRows((rs) => move(rs, i, d))} onDel={() => { if (!r.names.length && !r.next.length || confirm('이 정류장 줄을 지울까요?')) setRows((rs) => rs.filter((x) => x.id !== r.id)) }} />} />
               )}
               {r.kind === 'sep' && !['태권도장 하차', '태권도장 도보 이동'].includes(r.text) && (
@@ -295,7 +325,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
         </div>
       )}
 
-      {wide && showMap && !preview && page && <div className="vac-split-map card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} /></div>}
+      {wide && showMap && !preview && page && <div className="vac-split-map card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} pickFor={pickFor} onPlace={placeAt} onCancelPick={() => setPickFor(null)} onStartPick={startPick} /></div>}
       </div>
 
       <Missing students={students} placed={placed} />
@@ -337,11 +367,36 @@ function DayPick({ value, onChange, label }: { value: string; onChange: (v: stri
   )
 }
 
-function StopEditor({ row, four, nextLabel, stops, names, onChange, tools }: {
-  row: Extract<VacRow, { kind: 'stop' }>; four: boolean; nextLabel: string; stops: { name: string; address: string }[]; names: string[]
+function StopEditor({ row, four, nextLabel, stops, names, onChange, tools, picking, onPickMap, suggest, onSuggest }: {
+  row: Extract<VacRow, { kind: 'stop' }>; four: boolean; nextLabel: string; stops: KnownStop[]; names: string[]
   onChange: (r: VacRow) => void; tools: JSX.Element
+  picking: boolean; onPickMap: () => void; suggest?: string; onSuggest: (ok: boolean) => void
 }): JSX.Element {
   const set = (p: Partial<Extract<VacRow, { kind: 'stop' }>>): void => onChange({ ...row, ...p })
+  const [hits, setHits] = useState<PlaceHit[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const known = stops.find((s) => s.name === row.place.trim() && s.lat != null)
+  // 장소 이름·주소로 찾기 (네이버 지역 검색 + 주소 검색)
+  const search = async (): Promise<void> => {
+    const text = (row.address.trim() || row.place.trim())
+    if (!text) { setNote('장소 이름이나 주소를 먼저 적어 주세요.'); return }
+    setBusy(true); setNote(null); setHits(null)
+    const addr = addressQuery(text, '') ?? (/[로길동리]\s?\d/.test(text) ? text : null)
+    const [places, g] = await Promise.all([placeSearch(row.address.trim() && row.place.trim() ? `${row.place.trim()}` : text), addr ? geocode(addr) : Promise.resolve(null)])
+    const out: PlaceHit[] = []
+    if (Array.isArray(g)) out.push({ name: `📮 ${addr}`, address: addr!, lat: g[0], lng: g[1], category: '주소' })
+    if (Array.isArray(places)) out.push(...places.slice(0, 6))
+    setBusy(false)
+    if (out.length === 1 && out[0].category === '주소') { choose(out[0]); return }
+    setHits(out)
+    if (!out.length) setNote(places === 'unavailable' && !addr ? '주소로 써 주세요 (예: 원곡로 28). 장소 이름 검색이 안 되면 📍 지도에서 직접 찍어 주세요.' : '찾는 곳이 없어요. 다르게 써 보거나 📍 지도에서 직접 찍어 주세요.')
+  }
+  const choose = (h: PlaceHit): void => {
+    const isAddr = h.category === '주소'
+    set({ lat: h.lat, lng: h.lng, address: isAddr ? (row.address || shortAddr(h.address)) : shortAddr(h.address), place: row.place.trim() || (isAddr ? '' : h.name.replace(/<[^>]+>/g, '')) })
+    setHits(null); setNote(null)
+  }
   return (
     <>
       <div className="row" style={{ alignItems: 'center' }}>
@@ -356,8 +411,26 @@ function StopEditor({ row, four, nextLabel, stops, names, onChange, tools }: {
         {tools}
       </div>
       <div className="row vac-sub">
-        <input className="grow" value={row.address} placeholder="주소 (대괄호 안, 없어도 됨)" aria-label="주소" onChange={(e) => set({ address: e.target.value })} />
+        <input className="grow" value={row.address} placeholder="주소 (예: 원곡로 28 · 없어도 됨)" aria-label="주소" onChange={(e) => set({ address: e.target.value })}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); void search() } }} />
+        <button className="small-btn" onClick={() => void search()} disabled={busy} title="이름·주소로 위치 찾기">{busy ? '…' : '🔍 찾기'}</button>
+        <button className={picking ? 'small-btn on' : 'small-btn'} onClick={onPickMap} title="지도에서 위치 찍기">📍</button>
       </div>
+      {hits && hits.length > 0 && (
+        <ul className="plain map-hits">
+          {hits.map((h, k) => (
+            <li tabIndex={0} role="button" data-kbd key={k} onClick={() => choose(h)}>
+              <b>{h.name.replace(/<[^>]+>/g, '')}</b> {h.category && <span className="muted tiny">{h.category}</span>}
+              <div className="muted tiny">{h.address}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {note && <p className="muted tiny" style={{ margin: 0 }}>{note}</p>}
+      {suggest && (
+        <p className="tiny vac-suggest">옮긴 곳 주소: <b>{suggest}</b> <button className="small-btn" onClick={() => onSuggest(true)}>주소 바꾸기</button> <button className="ghost small-btn" onClick={() => onSuggest(false)}>그대로</button></p>
+      )}
+      <p className="muted tiny" style={{ margin: 0 }}>{picking ? '👆 지도를 눌러 위치를 찍어 주세요' : row.lat != null ? '📍 지도에 찍음 — 지도에서 번호를 끌어 옮길 수 있어요' : known ? '📍 등록된 정류장 위치' : row.address.trim() ? '📍 주소로 위치를 찾아요 (안 맞으면 지도에서 끌어 옮기세요)' : '주소를 적거나 🔍 찾기 · 📍 지도에서 찍기'}{row.lat != null && <button className="ghost small-btn" style={{ padding: '0 6px' }} onClick={() => set({ lat: null, lng: null })}>찍은 위치 지우기</button>}</p>
       <NameList title="이름" list={row.names} names={names} onChange={(l) => set({ names: l })} />
       {four && <NameList title={nextLabel} list={row.next} names={names} onChange={(l) => set({ next: l })} />}
       <datalist id="vac-stops">{stops.map((s) => <option key={s.name} value={s.name} />)}</datalist>

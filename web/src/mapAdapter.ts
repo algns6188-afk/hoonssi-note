@@ -160,6 +160,26 @@ export async function geocode(query: string): Promise<LL | null | 'unavailable'>
   })
 }
 
+/** 위치 → 도로명 주소 (네이버). 못 찾으면 null */
+export async function reverseGeocode(ll: LL): Promise<string | null> {
+  if (!(await loadNaver()) || !window.naver?.maps?.Service) return null
+  const N = window.naver.maps
+  return new Promise((ok) => {
+    const timer = window.setTimeout(() => ok(null), 8000)
+    try {
+      N.Service.reverseGeocode({ coords: new N.LatLng(ll[0], ll[1]), orders: [N.Service.OrderType.ROAD_ADDR, N.Service.OrderType.ADDR].join(',') }, (status: unknown, res: any) => {
+        clearTimeout(timer)
+        if (status !== N.Service.Status.OK) return ok(null)
+        const a = res?.v2?.address
+        ok(a?.roadAddress || a?.jibunAddress || null)
+      })
+    } catch { clearTimeout(timer); ok(null) }
+  })
+}
+
+/** "경기도 안산시 단원구 원곡로 28" → "원곡로 28" (차량표에는 짧게) */
+export const shortAddr = (a: string): string => a.replace(/^\S+(도|특별시|광역시|특별자치시|특별자치도)\s+/, '').replace(/^\S+시\s+/, '').replace(/^\S+[구군]\s+/, '').trim()
+
 /** "원초로9 안산8차푸르지오" → "경기도 안산시 단원구 원초로 9" 처럼 검색용 주소 만들기 */
 export function addressQuery(address: string, name: string): string | null {
   const src = `${address} ${name}`

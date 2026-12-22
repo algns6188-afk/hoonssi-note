@@ -6,7 +6,7 @@ import HEADER from './hwpx/header.xml?raw'
 
 export interface VacName { name: string; days: string }            // days: '' 이면 매일, '월,수' 처럼
 export type VacRow =
-  | { kind: 'stop'; id: string; time: string; days: string; place: string; address: string; names: VacName[]; next: VacName[] }
+  | { kind: 'stop'; id: string; time: string; days: string; place: string; address: string; names: VacName[]; next: VacName[]; lat?: number | null; lng?: number | null }
   | { kind: 'sep'; id: string; text: string }
 /** 표 한 장 = 한 쪽. next 가 있으면 4번째 칸(예: '2부 등원': 하원 길에 태워 오는 다음 부 아이들) */
 export interface VacPage { id: string; no: number; label: string; word: '등원' | '하원'; next: string | null; rows: VacRow[] }

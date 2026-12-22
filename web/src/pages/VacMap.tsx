@@ -9,7 +9,11 @@ const GEO = 'kc-vac-geo'   // 주소 → 위치 (이 기기에 저장해서 다�
 const geoCache = (): Record<string, LL | 0> => { try { return JSON.parse(localStorage.getItem(GEO) || '{}') } catch { return {} } }
 const esc = (s: string): string => s.replace(/[<>&"]/g, '')
 
-export default function VacMap({ page, stops, active, onPick }: { page: VacPage; stops: KnownStop[]; active: string | null; onPick: (rowId: string) => void }): JSX.Element {
+export default function VacMap({ page, stops, active, onPick, pickFor, onPlace, onCancelPick, onStartPick }: {
+  page: VacPage; stops: KnownStop[]; active: string | null; onPick: (rowId: string) => void
+  /** 지도를 눌러 위치를 찍을 줄 */
+  pickFor: string | null; onPlace: (rowId: string, ll: LL) => void; onCancelPick: () => void; onStartPick: (rowId: string) => void
+}): JSX.Element {
   const box = useRef<HTMLDivElement>(null)
   const map = useMapAdapter(box, [37.32, 126.83], 14)
   const place = usePlace()
@@ -18,7 +22,8 @@ export default function VacMap({ page, stops, active, onPick }: { page: VacPage;
 
   const rows = page.rows.filter((r) => r.kind === 'stop' && (r.place.trim() || r.address.trim())) as Extract<VacPage['rows'][number], { kind: 'stop' }>[]
   // 정류장 위치: 1) 등록된 정류장 이름과 같으면 그 위치 2) 주소로 찾기
-  const locOf = useCallback((r: { place: string; address: string }): LL | null | undefined => {
+  const locOf = useCallback((r: { place: string; address: string; lat?: number | null; lng?: number | null }): LL | null | undefined => {
+    if (r.lat != null && r.lng != null) return [r.lat, r.lng]       // 지도에서 직접 찍거나 옮긴 위치
     const s = stops.find((x) => x.name === r.place.trim() && x.lat != null && x.lng != null)
     if (s) return [s.lat!, s.lng!]
     const q = addressQuery(r.address, r.place)
@@ -77,11 +82,23 @@ export default function VacMap({ page, stops, active, onPick }: { page: VacPage;
     if (pts.length > 1) made.push(map.polyline(road ?? pts.map((p) => p.ll), { color: page.word === '등원' ? '#e11d48' : '#2563eb', weight: 4, opacity: 0.7, dashed: !road }))
     pts.forEach((p) => {
       const cls = `${p.id === active ? 'mine' : ''} ${p.id.startsWith('dojang') ? 'passed' : ''}`
-      made.push(map.handle(p.ll, `<div class="map-stop ${cls}" style="cursor:pointer"><span class="num">${p.label}</span><span class="nm">${esc(p.name)}</span></div>`, 26,
-        { onTap: p.id.startsWith('dojang') ? undefined : () => onPick(p.id), z: p.id === active ? 950 : 900 }))
+      const dj = p.id.startsWith('dojang')
+      made.push(map.handle(p.ll, `<div class="map-stop ${cls}" style="cursor:${dj ? 'default' : 'grab'}"><span class="num">${p.label}</span><span class="nm">${esc(p.name)}</span></div>`, 26,
+        dj ? { z: 800 } : { onTap: () => cbs.current.onPick(p.id), onMove: (ll) => cbs.current.onPlace(p.id, ll), z: p.id === active ? 950 : 900 }))
     })
     return () => made.forEach((x) => x.remove())
-  }, [map, key, road, active, page.word]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [map, key, road, active, page.word, pickFor]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 지도 누르기: 위치 찍는 중이면 그 줄 위치로
+  const cbs = useRef({ onPick, onPlace, pickFor })
+  cbs.current = { onPick, onPlace, pickFor }
+  useEffect(() => {
+    if (!map) return
+    map.onClick((lat, lng) => { const id = cbs.current.pickFor; if (id) cbs.current.onPlace(id, [lat, lng]) })
+  }, [map])
+  const pickRow = page.rows.findIndex((r) => r.id === pickFor)
+  const pickNo = page.rows.slice(0, pickRow + 1).filter((r) => r.kind === 'stop').length
+  const pickName = (() => { const r = page.rows[pickRow]; return r && r.kind === 'stop' ? r.place || r.address : '' })()
 
   const fitAll = useCallback(() => { map?.fit(pts.map((p) => p.ll)) }, [map, key]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { fitAll() }, [map, page.id, pts.length]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -89,13 +106,24 @@ export default function VacMap({ page, stops, active, onPick }: { page: VacPage;
   useEffect(() => { const p = pts.find((x) => x.id === active); if (p && map) map.setView(p.ll, 16) }, [active]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="vac-map">
+    <div className={pickFor ? 'vac-map picking' : 'vac-map'} id="vac-map">
+      {pickFor && pickRow >= 0 && (
+        <div className="vac-pick-hint">
+          <span className="grow">👆 지도를 눌러 <b>{pickNo}번 {pickName}</b> 위치를 찍어 주세요</span>
+          <button className="small-btn" onClick={onCancelPick}>그만</button>
+        </div>
+      )}
       <div ref={box} className="vac-map-box" />
       <div className="row" style={{ alignItems: 'center', marginTop: 6 }}>
         <button className="small-btn" onClick={fitAll}>전체 보기</button>
-        <span className="muted tiny grow">번호를 누르면 그 줄로 가요. {page.word === '등원' ? '빨간 선' : '파란 선'} = 차 도는 순서</span>
+        <span className="muted tiny grow">번호를 끌어서 옮기면 위치가 바뀌고, 누르면 그 줄로 가요. {page.word === '등원' ? '빨간 선' : '파란 선'} = 차 도는 순서</span>
       </div>
-      {missing.length > 0 && <p className="muted tiny" style={{ margin: '4px 0 0' }}>📍 지도에 못 찍은 곳: {missing.map((r) => r.place || r.address).join(', ')} — 정류장 이름을 등록된 이름으로 고르거나 주소(○○로 12)를 넣어 주세요.</p>}
+      {missing.length > 0 && (
+        <div className="vac-missing">
+          <span className="muted tiny">📍 위치를 못 찾은 곳 (눌러서 지도에 찍기):</span>
+          {missing.map((r) => <button key={r.id} className="small-btn" onClick={() => onStartPick(r.id)}>{r.place || r.address}</button>)}
+        </div>
+      )}
     </div>
   )
 }
