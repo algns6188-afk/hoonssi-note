@@ -1382,3 +1382,21 @@ html, body { overflow-x: clip; }
 .vac-missing { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 6px; }
 .vac-suggest { margin: 0; background: #eef6ff; border-radius: 8px; padding: 6px 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .vac-row .map-hits { margin: 0; }
+.ok-note { background: #e3f4e6; color: #1f7a3a; border-radius: 8px; padding: 10px 12px; }
+.vac-cmp { display: grid; gap: 8px; }
+.vac-cmp select { min-width: 0; }
+.vac-diff p { margin: 0 0 4px; font-size: 13px; line-height: 1.7; }
+.vac-diff b { display: inline-block; border-radius: 6px; padding: 0 6px; margin-right: 4px; font-size: 12px; }
+.vac-diff .d-add { background: #e3f4e6; color: #1f7a3a; }
+.vac-diff .d-gone { background: #fde8e4; color: #c23d22; }
+.vac-diff .d-move { background: #fff1d6; color: #9a6200; }
+.vac-diff .d-item { margin-right: 8px; white-space: nowrap; }
+.vac-diff .d-item em { font-style: normal; color: var(--muted); font-size: 12px; }
+.vac-ref { margin: 0; }
+.vac-ref th.t { font-size: 15px; }
+.vac-ref td, .vac-ref th { font-size: 12px; }
+.vac-ref .take { width: 34px; padding: 2px; background: none; border-color: #ccc; }
+.vac-ref .take .small-btn { padding: 2px 6px; }
+.vac-ref .gone, .vac-cmp .gone { color: #c23d22; text-decoration: line-through; }
+.vac-ref .moved, .vac-cmp .moved { color: #c27800; }
+.vac-split-map.vac-cmp-card { max-height: calc(100vh - 24px); overflow: auto; }

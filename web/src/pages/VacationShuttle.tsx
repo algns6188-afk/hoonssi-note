@@ -6,6 +6,8 @@ import { buildHwpx, pageTitle, type VacData, type VacName, type VacPage, type Va
 import { loadShuttle, type ShuttleData } from './Shuttle'
 import { SESSION_TIMES } from '../sessions'
 import VacMap, { type KnownStop } from './VacMap'
+import VacCompare from './VacCompare'
+import { importVacFile } from '../hwpImport'
 import { useWide, placeSearch, type PlaceHit } from './ShuttleLive'
 import { addressQuery, geocode, reverseGeocode, shortAddr, type LL } from '../mapAdapter'
 
@@ -130,12 +132,12 @@ export default function VacationShuttle({ students, member }: { students: Studen
   const patchRow = (rowId: string, p: Partial<Extract<VacRow, { kind: 'stop' }>>): void =>
     setPages((ps) => ps.map((pg) => ({ ...pg, rows: pg.rows.map((x) => (x.id === rowId && x.kind === 'stop' ? { ...x, ...p } : x)) })))
 
-  async function create(copyFrom?: Plan, fill?: 'shuttle'): Promise<void> {
+  async function create(copyFrom?: Plan, fill?: 'shuttle', from?: { title: string; pages: VacPage[]; base: true }): Promise<Plan | null> {
     await flush()
     const y = new Date(Date.now() + 9 * 3600_000)
     const m = y.getUTCMonth() + 1
     const season = m >= 11 || m <= 2 ? '겨울' : m >= 6 && m <= 8 ? '여름' : ''
-    let pagesNew: VacPage[] = copyFrom ? structuredClone(copyFrom.data.pages) : [newPage(1, '등원'), newPage(1, '하원')]
+    let pagesNew: VacPage[] = from ? from.pages : copyFrom ? structuredClone(copyFrom.data.pages) : [newPage(1, '등원'), newPage(1, '하원')]
     if (fill === 'shuttle') {
       try {
         const sd = await loadShuttle()
@@ -143,20 +145,40 @@ export default function VacationShuttle({ students, member }: { students: Studen
         if (got.length) pagesNew = got
       } catch (e) { setErr(`지금 차량표를 못 불러왔어요: ${errText(e)}`) }
     }
+    // 새로 짜는 표는 가장 최근에 불러온 기존 차량표와 비교 (복사한 표가 기존 차량표면 그걸로)
+    const latestBase = (plans ?? []).find((x) => x.data.kind === 'base')
+    const data: VacData = from ? { pages: pagesNew, kind: 'base' } : { pages: pagesNew, compareId: copyFrom?.data.kind === 'base' ? copyFrom.id : copyFrom?.data.compareId ?? latestBase?.id ?? null }
     const row = {
-      title: copyFrom ? `${copyFrom.title} (복사)` : `${String(y.getUTCFullYear()).slice(2)}년 ${season}방학 차량표`.replace('  ', ' '),
-      start_day: copyFrom?.start_day ?? null, end_day: copyFrom?.end_day ?? null, data: { pages: pagesNew }
+      title: from ? from.title : copyFrom ? (copyFrom.data.kind === 'base' ? `${String(y.getUTCFullYear()).slice(2)}년 ${season}방학 차량표`.replace('  ', ' ') : `${copyFrom.title} (복사)`) : `${String(y.getUTCFullYear()).slice(2)}년 ${season}방학 차량표`.replace('  ', ' '),
+      start_day: from ? null : copyFrom?.start_day ?? null, end_day: from ? null : copyFrom?.end_day ?? null, data
     }
     if (noTable) {
       const p: Plan = { id: rid(), ...row }
       const all = JSON.parse(localStorage.getItem(LOCAL) || '[]') as Plan[]
       localStorage.setItem(LOCAL, JSON.stringify([p, ...all]))
-      setPlans((ps) => [p, ...(ps ?? [])]); setOpenId(p.id); setPageId(p.data.pages[0]?.id ?? null); return
+      setPlans((ps) => [p, ...(ps ?? [])]); if (!from) { setOpenId(p.id); setPageId(p.data.pages[0]?.id ?? null) } return p
     }
-    const { data, error } = await supabase.from('vacation_shuttles').insert({ ...row, org_id: member.org_id }).select().single()
-    if (error) { setErr(`만들지 못했어요: ${errText(error)}`); return }
-    setPlans((ps) => [data as Plan, ...(ps ?? [])]); setOpenId((data as Plan).id); setPageId(pagesNew[0]?.id ?? null)
+    const { data: saved, error } = await supabase.from('vacation_shuttles').insert({ ...row, org_id: member.org_id }).select().single()
+    if (error) { setErr(`만들지 못했어요: ${errText(error)}`); return null }
+    setPlans((ps) => [saved as Plan, ...(ps ?? [])]); if (!from) { setOpenId((saved as Plan).id); setPageId(pagesNew[0]?.id ?? null) }
+    return saved as Plan
   }
+  /** 한글 파일 → 기존 차량표로 저장 */
+  const fileRef = useRef<HTMLInputElement>(null)
+  const [importing, setImporting] = useState(false)
+  const afterImport = useRef<((p: Plan) => void) | null>(null)
+  async function importFile(f: File): Promise<void> {
+    setImporting(true); setErr(null)
+    try {
+      const pagesIn = await importVacFile(f)
+      const p = await create(undefined, undefined, { title: `기존 차량표 · ${f.name.replace(/\.(hwpx?|HWPX?)$/, '').replace(/_+/g, ' ').trim()}`, pages: pagesIn, base: true })
+      if (p) { afterImport.current?.(p); afterImport.current = null; setNotice(`한글 파일에서 ${pagesIn.length}쪽을 불러왔어요.`) }
+    } catch (e) { setErr(`한글 파일을 못 읽었어요: ${e instanceof Error ? e.message : String(e)}`) }
+    setImporting(false)
+  }
+  const [notice, setNotice] = useState<string | null>(null)
+  const pickFile = (then?: (p: Plan) => void): void => { afterImport.current = then ?? null; fileRef.current?.click() }
+  const fileInput = <input ref={fileRef} type="file" accept=".hwp,.hwpx" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void importFile(f) }} />
   async function remove(p: Plan): Promise<void> {
     if (!confirm(`'${p.title}' 을(를) 지울까요? 되돌릴 수 없어요.`)) return
     pending.current = null
@@ -177,7 +199,8 @@ export default function VacationShuttle({ students, member }: { students: Studen
   const [stopsList, setStopsList] = useState<KnownStop[]>([])
   useEffect(() => { loadShuttle().then((d) => setStopsList(d.stops.filter((s) => s.active).map((s) => ({ name: s.name, address: s.address, lat: s.lat, lng: s.lng })))).catch(() => undefined) }, [])
   const wide = useWide(1100)
-  const [showMap, setShowMap] = useKeep('vac-map', true)
+  const [side, setSide] = useKeep<'map' | 'cmp' | 'none'>('vac-side', 'map')
+  const showMap = side === 'map'
   const [activeRow, setActiveRow] = useState<string | null>(null)
   // 지도에서 위치 찍기 / 끌어 옮기기
   const [pickFor, setPickFor] = useState<string | null>(null)
@@ -195,7 +218,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
     })
   }
   const startPick = (rowId: string): void => {
-    setPickFor(rowId); setActiveRow(rowId); setShowMap(true)
+    setPickFor(rowId); setActiveRow(rowId); setSide('map')
     setTimeout(() => document.getElementById('vac-map')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
   }
   const pickRow = (id: string): void => {
@@ -214,13 +237,17 @@ export default function VacationShuttle({ students, member }: { students: Studen
       <div className="vac">
         {noTable && <p className="error small">서버에 방학 차량표 칸이 아직 없어서 이 기기에만 임시로 저장돼요. 원장님이 SQL(v36)을 한 번 실행하면 모든 기기에서 같이 보여요.</p>}
         {err && <p className="error small">{err}</p>}
+        {notice && <p className="ok-note small">✓ {notice}</p>}
         <div className="card">
           <h3 style={{ margin: '0 0 6px' }}>🏖 방학 차량표</h3>
           <p className="muted small" style={{ margin: '0 0 12px' }}>방학 때 바뀌는 차량 시간·정류장·명단을 미리 짜 두고, 도장에서 쓰던 한글 양식 그대로 뽑아요.</p>
           <div className="row" style={{ flexWrap: 'wrap' }}>
             <button className="primary" onClick={() => create(undefined, 'shuttle')}>＋ 평소 차량표에서 시작</button>
             <button onClick={() => create()}>＋ 빈 표로 시작</button>
+            <button onClick={() => pickFile()} disabled={importing}>{importing ? '읽는 중…' : '📥 한글 파일 불러오기 (기존 차량표)'}</button>
           </div>
+          {fileInput}
+          <p className="muted tiny" style={{ margin: '8px 0 0' }}>지금 쓰는 차량표 한글 파일(.hwp·.hwpx)을 불러오면 '기존 차량표'로 저장돼서, 새 차량표를 짤 때 옆에 놓고 비교할 수 있어요. 파일은 이 기기에서만 읽어요.</p>
         </div>
         {plans.length > 0 && (
           <div className="card">
@@ -228,7 +255,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
               {plans.map((p) => (
                 <li key={p.id}>
                   <button className="vac-plan" onClick={() => { setOpenId(p.id); setPageId(p.data.pages?.[0]?.id ?? null) }}>
-                    <b>{p.title}</b>
+                    <b>{p.data.kind === 'base' && <span className="chip changed" style={{ marginRight: 6 }}>기존</span>}{p.title}</b>
                     <span className="muted tiny">{[p.start_day && `${p.start_day.slice(5).replace('-', '/')}~${(p.end_day ?? '').slice(5).replace('-', '/')}`, `${p.data.pages?.length ?? 0}쪽`, p.updated_at && `${p.updated_at.slice(5, 10).replace('-', '/')} 고침`].filter(Boolean).join(' · ')}</span>
                   </button>
                   <button className="small-btn" onClick={() => download(p.title, p.data.pages ?? [])}>📄 한글</button>
@@ -244,7 +271,15 @@ export default function VacationShuttle({ students, member }: { students: Studen
   return (
     <div className="vac">
       {noTable && <p className="error small">이 기기에만 임시 저장 중이에요 (SQL v36 실행 전).</p>}
+      {fileInput}
+      {notice && <p className="ok-note small">✓ {notice}</p>}
       {err && <p className="error small">{err}</p>}
+      {plan.data.kind === 'base' && (
+        <div className="card vac-base-note">
+          <p className="small" style={{ margin: '0 0 8px' }}>📄 한글 파일에서 불러온 <b>기존 차량표</b>예요. 그대로 고쳐도 되지만, 복사해서 새 방학 차량표를 짜면 이 표와 옆에 놓고 비교할 수 있어요.</p>
+          <button className="primary" onClick={() => create(plan)}>이 표를 복사해서 방학 차량표 짜기</button>
+        </div>
+      )}
       <div className="card vac-head">
         <button className="ghost small-btn vac-back" onClick={async () => { await flush(); setOpenId(null) }}>‹ 방학 차량표 목록</button>
         <div className="row">
@@ -257,7 +292,8 @@ export default function VacationShuttle({ students, member }: { students: Studen
         <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="primary" onClick={async () => { await flush(); download(plan.title, pages) }} disabled={!pages.length}>📄 한글 파일로 받기</button>
           <button className="small-btn" onClick={() => setPreview((v) => !v)}>{preview ? '편집으로' : '👀 미리보기'}</button>
-          <button className={showMap ? 'small-btn on' : 'small-btn'} onClick={() => setShowMap((v) => !v)}>🗺 지도 {showMap ? '숨기기' : '보기'}</button>
+          <button className={side === 'map' ? 'small-btn on' : 'small-btn'} onClick={() => setSide((v) => (v === 'map' ? 'none' : 'map'))}>🗺 지도</button>
+          <button className={side === 'cmp' ? 'small-btn on' : 'small-btn'} onClick={() => setSide((v) => (v === 'cmp' ? 'none' : 'cmp'))}>📋 기존 차량표와 비교</button>
           <span className="muted tiny grow" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{{ '': '', wait: '고치는 중…', saving: '저장 중…', saved: '✓ 저장됨', error: '⚠ 저장 실패' }[save]}</span>
         </div>
       </div>
@@ -271,7 +307,11 @@ export default function VacationShuttle({ students, member }: { students: Studen
         <AddPage pages={pages} onAdd={(pg) => { setPages((ps) => [...ps, pg]); setPageId(pg.id) }} />
       </div>
 
-      <div className={showMap && !preview && page ? 'vac-split' : ''}>
+      <div className={side !== 'none' && !preview && page ? 'vac-split' : ''}>
+      {!wide && side === 'cmp' && !preview && page && <div className="card vac-cmp-card"><VacCompare plan={plan.data} page={page} plans={plans.filter((x) => x.id !== plan.id)} compareId={plan.data.compareId ?? plans.find((x) => x.data.kind === 'base' && x.id !== plan.id)?.id ?? null}
+            onSelect={(id) => change((p) => ({ ...p, data: { ...p.data, compareId: id } }))} importing={importing}
+            onImport={() => pickFile((np) => change((p) => ({ ...p, data: { ...p.data, compareId: np.id } })))}
+            onTake={(r) => setRows((rs) => { const nr = { ...structuredClone(r), id: rid() }; const at = rs.length && rs[rs.length - 1].kind === 'sep' && nr.kind === 'stop' ? rs.length - 1 : rs.length; return [...rs.slice(0, at), nr, ...rs.slice(at)] })} /></div>}
       {!wide && showMap && !preview && page && <div className="card vac-map-card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} pickFor={pickFor} onPlace={placeAt} onCancelPick={() => setPickFor(null)} onStartPick={startPick} /></div>}
       {preview ? <Preview pages={pages} /> : page && (
         <div className="card vac-page">
@@ -325,6 +365,10 @@ export default function VacationShuttle({ students, member }: { students: Studen
         </div>
       )}
 
+      {wide && side === 'cmp' && !preview && page && <div className="vac-split-map card vac-cmp-card"><VacCompare plan={plan.data} page={page} plans={plans.filter((x) => x.id !== plan.id)} compareId={plan.data.compareId ?? plans.find((x) => x.data.kind === 'base' && x.id !== plan.id)?.id ?? null}
+            onSelect={(id) => change((p) => ({ ...p, data: { ...p.data, compareId: id } }))} importing={importing}
+            onImport={() => pickFile((np) => change((p) => ({ ...p, data: { ...p.data, compareId: np.id } })))}
+            onTake={(r) => setRows((rs) => { const nr = { ...structuredClone(r), id: rid() }; const at = rs.length && rs[rs.length - 1].kind === 'sep' && nr.kind === 'stop' ? rs.length - 1 : rs.length; return [...rs.slice(0, at), nr, ...rs.slice(at)] })} /></div>}
       {wide && showMap && !preview && page && <div className="vac-split-map card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} pickFor={pickFor} onPlace={placeAt} onCancelPick={() => setPickFor(null)} onStartPick={startPick} /></div>}
       </div>
 

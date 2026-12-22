@@ -10,7 +10,8 @@ export type VacRow =
   | { kind: 'sep'; id: string; text: string }
 /** 표 한 장 = 한 쪽. next 가 있으면 4번째 칸(예: '2부 등원': 하원 길에 태워 오는 다음 부 아이들) */
 export interface VacPage { id: string; no: number; label: string; word: '등원' | '하원'; next: string | null; rows: VacRow[] }
-export interface VacData { pages: VacPage[] }
+/** kind 'base' = 한글 파일에서 불러온 기존 차량표 (비교용), compareId = 비교할 차량표 */
+export interface VacData { pages: VacPage[]; kind?: 'base'; compareId?: string | null }
 
 /* ---------- 모양 (한글 단위: 1pt = 100, 1mm ≈ 283) ---------- */
 const PAGE = { w: 59528, h: 84186, left: 566, right: 566, top: 283, bottom: 283 }
