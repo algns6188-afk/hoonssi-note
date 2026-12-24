@@ -3,6 +3,7 @@
 //  POST { text, execute: [...] } → 관리자가 [반영]을 누르면 실제로 처리 + 타임라인 기록
 //  POST { action: 'memo_ai', text } → 메모를 분석·요약해서 { title, summary, todos[] } 로 돌려줌 (저장은 화면에서)
 //  POST { action: 'growth_photo', images: [{ media_type, data }] } → 입시·성장 기록부 사진을 읽어 칸별 값으로 돌려줌 (관리자만, 저장은 안 함)
+//  POST { action: 'roster_photo', images, title } → 밴드 댓글 캡처에서 참가하는 아이를 찾아 학생 명단과 맞춰 돌려줌 (저장은 화면에서)
 import Anthropic from 'npm:@anthropic-ai/sdk@1.6.0'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
@@ -474,6 +475,120 @@ function tidyGrowth(r: Record<string, any>) { // eslint-disable-line @typescript
   }
 }
 
+/* ---------------- 밴드 댓글 캡처 → 명단 ---------------- */
+
+const ROSTER_SYSTEM = `너는 태권도장 관리자를 돕는다. 사진은 도장이 네이버 밴드에 올린 게시글(특강·체험학습 등 신청 받기)에 학부모들이 단 댓글을 캡처한 것이다.
+할 일: 댓글마다 신청(참가)하는 아이 이름을 찾고, 아래 "도장 학생 명단"에서 같은 아이의 번호를 찾는다.
+- 도장이 쓴 게시글 본문, 공지, 도장 답글은 댓글이 아니다(넣지 않음).
+- 댓글 작성자 이름도 단서다: "김하늘맘", "하늘엄마", "김하늘 어머니"처럼 아이 이름이 들어 있으면 그 아이. 작성자 이름이 아이 본인 이름일 수도 있다.
+- 성을 빼고 "하늘이", "하늘" 처럼 써도 명단에서 그 이름인 아이가 한 명뿐이면 그 번호. 여러 명이면 맞을 수 있는 번호를 모두 넣는다. 명단에 없으면 빈 배열.
+- 한 댓글에 형제 여러 명이면 kids 에 각각 넣는다. 이름 없이 "참석이요"만 있으면 작성자 이름으로 판단한다.
+- 같은 댓글이 여러 사진에 겹쳐 찍혔으면 한 번만 넣는다.
+- intent: 참가·신청이면 join, 취소·불참이면 cancel, 질문·기타면 other.
+- writer 와 text 는 보이는 그대로 짧게 옮긴다(text 는 80자 이내).`
+
+const ROSTER_SCHEMA = {
+  type: 'object',
+  properties: {
+    comments: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          writer: { type: 'string', description: '댓글 작성자 이름 (보이는 그대로)' },
+          text: { type: 'string', description: '댓글 내용 (80자 이내)' },
+          intent: { type: 'string', enum: ['join', 'cancel', 'other'] },
+          kids: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                written: { type: 'string', description: '댓글·작성자에서 찾은 아이 이름 (보이는 그대로)' },
+                matched: { type: 'array', items: { type: 'integer' }, description: '도장 학생 명단 번호들 (없으면 빈 배열)' }
+              },
+              required: ['written', 'matched'],
+              additionalProperties: false
+            }
+          }
+        },
+        required: ['writer', 'text', 'intent', 'kids'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['comments'],
+  additionalProperties: false
+}
+
+async function readRosterPhoto(images: unknown, title: string, org: string) {
+  const imgs = (Array.isArray(images) ? images : []).filter((x): x is Img =>
+    !!x && typeof (x as Img).data === 'string' && /^image\/(jpeg|png|webp|gif)$/.test((x as Img).media_type)).slice(0, 12)
+  if (!imgs.length) return { error: 'no_image' }
+  if (imgs.reduce((n, i) => n + i.data.length, 0) > 24_000_000) return { error: 'too_big' }
+  const ai = pickAi()
+  if (!ai) return { error: 'no_api_key' }
+  const { data: st } = await db.from('students').select('id,name,grade,session_no,active').eq('org_id', org).order('name')
+  const list = ((st ?? []) as { id: string; name: string; grade: string | null; session_no: number | null; active: boolean }[]).filter((x) => x.active !== false)
+  const roster = list.map((x, i) => `${i + 1}. ${x.name}${[x.grade, x.session_no ? `${x.session_no}부` : ''].filter(Boolean).length ? ` (${[x.grade, x.session_no ? `${x.session_no}부` : ''].filter(Boolean).join('·')})` : ''}`).join('\n')
+  const ask = `명단 이름: ${title || '(없음)'}\n\n도장 학생 명단:\n${roster || '(없음)'}\n\n캡처 사진 ${imgs.length}장에서 댓글을 읽어 주세요.`
+  let raw: string
+  if (ai.provider === 'openai') {
+    const res = await fetch((Deno.env.get('OPENAI_BASE_URL') ?? 'https://api.openai.com/v1') + '/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${ai.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4.1-mini',
+        messages: [
+          { role: 'system', content: ROSTER_SYSTEM },
+          { role: 'user', content: [...imgs.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.media_type};base64,${i.data}` } })), { type: 'text', text: ask }] }
+        ],
+        response_format: { type: 'json_schema', json_schema: { name: 'roster', strict: true, schema: ROSTER_SCHEMA } }
+      })
+    })
+    const body = await res.text()
+    if (!res.ok) throw new Error(`openai ${res.status} ${body.slice(0, 300)}`)
+    const msg = JSON.parse(body).choices?.[0]?.message
+    if (msg?.refusal) throw new Error('refusal')
+    if (!msg?.content) throw new Error('empty')
+    raw = msg.content as string
+  } else {
+    const client = new Anthropic({ apiKey: ai.key })
+    const res = await client.beta.messages.create({
+      model: PHOTO_MODEL,
+      max_tokens: 16000,
+      ...(PHOTO_MODEL === 'claude-sonnet-5-5' ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' } : {}),
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: ROSTER_SCHEMA } },
+      system: ROSTER_SYSTEM,
+      messages: [{
+        role: 'user',
+        content: [
+          ...imgs.map((i) => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })),
+          { type: 'text', text: ask }
+        ]
+      }]
+    } as Parameters<typeof client.beta.messages.create>[0])
+    if ((res as { stop_reason?: string }).stop_reason === 'refusal') throw new Error('refusal')
+    const block = (res as { content: { type: string; text?: string }[] }).content.find((c) => c.type === 'text')
+    if (!block?.text) throw new Error('empty')
+    raw = block.text
+  }
+  const r = JSON.parse(raw) as { comments?: { writer?: string; text?: string; intent?: string; kids?: { written?: string; matched?: number[] }[] }[] }
+  const s = (v: unknown, n: number): string => (typeof v === 'string' ? v.trim().slice(0, n) : '')
+  return {
+    ok: true,
+    ai: ai.provider,
+    comments: (r.comments ?? []).map((c) => ({
+      writer: s(c.writer, 40),
+      text: s(c.text, 120),
+      intent: c.intent === 'cancel' || c.intent === 'other' ? c.intent : 'join',
+      kids: (c.kids ?? []).map((k) => ({
+        written: s(k.written, 30),
+        students: [...new Set((k.matched ?? []).filter((i) => Number.isInteger(i) && i >= 1 && i <= list.length))].slice(0, 5).map((i) => ({ id: list[i - 1].id, name: list[i - 1].name }))
+      })).filter((k) => k.written || k.students.length)
+    }))
+  }
+}
+
 /* ---------------- 2) 반영 ---------------- */
 
 const KST_ISO = (date: string | null, time: string | null) => {
@@ -748,6 +863,13 @@ Deno.serve(async (req) => {
     if (member.role !== 'admin') return json({ error: 'admin only' }, 403)
     try {
       return json(await readGrowthPhoto(body.images))
+    } catch (e) {
+      return json({ error: e instanceof Error ? e.message : String(e) }, 500)
+    }
+  }
+  if (body.action === 'roster_photo') {
+    try {
+      return json(await readRosterPhoto(body.images, String(body.title ?? '').slice(0, 80), member.org_id))
     } catch (e) {
       return json({ error: e instanceof Error ? e.message : String(e) }, 500)
     }
