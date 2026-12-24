@@ -1445,3 +1445,5 @@ html, body { overflow-x: clip; }
 .roster-ai-k .grow { min-width: 0; }
 .roster .row > select { flex: none; width: auto; }
 .roster-hint { flex: 1 1 220px; min-width: 0; }
+/* 아래 탭 7개: 좁은 폰에서도 한 줄 */
+@media (max-width: 899px) { .tabbar button { min-width: 0; padding: 6px 2px; white-space: nowrap; } }
