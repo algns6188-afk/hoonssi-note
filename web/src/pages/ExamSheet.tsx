@@ -41,7 +41,7 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const [kind, setKind] = useKeep<'all' | 'kup' | 'poom'>('exam-kind', 'all')
   const [onlyOk, setOnlyOk] = useKeep<boolean>('exam-only-ok', true)
   const [blank, setBlank] = useKeep<number>('exam-blank', 3)
-  const [perPage, setPerPage] = useKeep<number>('exam-per-page2', 18)
+  const [perPage, setPerPage] = useKeep<number>('exam-per-page3', 22)
   const [skipNoSess, setSkipNoSess] = useKeep<boolean>('exam-skip-nosess', true)
 
   useEffect(() => {
