@@ -1,13 +1,12 @@
-/* 학생 > 심사 채점표: 짝수달 승급심사는 입시반 빼고 모두가 3일 동안 봄 (1일차 품새, 2일차 줄넘기, 3일차 격파 …)
- * - 날마다 종목을 적고, 그날 채점표를 인쇄. 입시반은 자동 합격이라 뺌
- * - 일정표의 '심사' 일정(여러 날)을 그대로 씀. 없으면 날짜를 직접
- * - 정렬: 부별 / 학년별 / 띠별 / 이름순 / 출석번호순, 묶음마다 새 쪽
- * - 채점 항목은 직접 바꿈 (쉼표로) */
+/* 승급심사 채점표: 짝수달 심사는 입시반 빼고 모두가 3일 동안 봄 (1일차 품새, 2일차 줄넘기, 3일차 격파 …)
+ * - 한 장에 1·2·3일차가 다 있고, 날마다 볼 부분(3칸 정도)으로 나눠 채점
+ * - 입시반은 자동 합격이라 뺌. 일정표의 '심사' 일정(여러 날)을 그대로 씀
+ * - 정렬: 부별 / 학년별 / 띠별 / 이름순 / 출석번호순, 묶음마다 새 쪽 */
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { supabase, type Student } from '../supabase'
 import { useKeep } from '../keep'
-import { ALL_BELTS, beltKind, nextBelt, normBelt, beltStyle } from '../belts'
+import { ALL_BELTS, beltKind, normBelt, beltStyle } from '../belts'
 import { SESSION_TIMES } from '../sessions'
 import { useMonthAbsences, EXAM_MAX_ABSENT } from './BeltBoard'
 import type { StudentFull } from './StudentForm'
@@ -15,7 +14,12 @@ import type { StudentFull } from './StudentForm'
 interface Ev { id: string; title: string; day: string; end_day: string | null }
 type SortBy = 'session' | 'grade' | 'belt' | 'name' | 'code'
 const SORTS: [SortBy, string][] = [['session', '부별'], ['grade', '학년별'], ['belt', '띠별'], ['name', '이름순'], ['code', '출석번호순']]
-const DEF_SUBJECTS = ['품새', '줄넘기', '격파']   // 1일차 품새, 2일차 줄넘기, 3일차 격파
+interface Day { name: string; parts: string }   // parts: 쉼표로 나눈 채점 부분
+const DEF_DAYS: Day[] = [
+  { name: '품새', parts: '정확성, 힘·절도, 태도' },
+  { name: '줄넘기', parts: '모아뛰기, 번갈아뛰기, 이중뛰기' },
+  { name: '격파', parts: '자세, 정확성, 성공' }
+]
 const isPrep = (s: StudentFull): boolean => /입시/.test(s.class_name ?? '')   // 입시반은 심사 자동 합격
 
 const kstToday = (): string => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10)
@@ -30,15 +34,13 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const [evId, setEvId] = useKeep<string>('exam-ev', '')
   const [manStart, setManStart] = useKeep<string>('exam-man-start', kstToday())
   const [manDays, setManDays] = useKeep<number>('exam-man-days', 3)
-  const [subj0, setSubj] = useKeep<string[]>('exam-subjects', DEF_SUBJECTS)
+  const [days0, setDays] = useKeep<Day[]>('exam-days', DEF_DAYS)
   const [skipPrep, setSkipPrep] = useKeep<boolean>('exam-skip-prep', true)
   const [sort, setSort] = useKeep<SortBy>('exam-sort', 'session')
   const [breakEach, setBreakEach] = useKeep<boolean>('exam-break', false)
   const [kind, setKind] = useKeep<'all' | 'kup' | 'poom'>('exam-kind', 'all')
   const [onlyOk, setOnlyOk] = useKeep<boolean>('exam-only-ok', true)
-  const [landscape, setLandscape] = useKeep<boolean>('exam-land', true)
   const [blank, setBlank] = useKeep<number>('exam-blank', 3)
-  const [showDay, setShowDay] = useState<number | 'all'>(0)
 
   useEffect(() => {
     supabase.from('dojang_events').select('id,title,day,end_day').ilike('title', '%심사%').gte('day', addDays(kstToday(), -120)).order('day').then(({ data }) => setEvs((data ?? []) as Ev[]))
@@ -47,21 +49,20 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const ev = evs?.find((e) => e.id === evId) ?? evs?.find((e) => (e.end_day ?? e.day) >= kstToday()) ?? evs?.[evs.length - 1] ?? null
   const evKey = ev?.id ?? 'manual'
   const dates = useMemo(() => {
-    if (ev) { const n = Math.min(7, Math.round((Date.parse((ev.end_day ?? ev.day) + 'T00:00:00Z') - Date.parse(ev.day + 'T00:00:00Z')) / 86400_000) + 1); return Array.from({ length: n }, (_, i) => addDays(ev.day, i)) }
-    return Array.from({ length: Math.max(1, Math.min(7, manDays)) }, (_, i) => addDays(manStart, i))
+    if (ev) { const n = Math.min(5, Math.round((Date.parse((ev.end_day ?? ev.day) + 'T00:00:00Z') - Date.parse(ev.day + 'T00:00:00Z')) / 86400_000) + 1); return Array.from({ length: n }, (_, i) => addDays(ev.day, i)) }
+    return Array.from({ length: Math.max(1, Math.min(5, manDays)) }, (_, i) => addDays(manStart, i))
   }, [ev, manStart, manDays])
 
   const actives = useMemo(() => (students as StudentFull[]).filter((s) => s.active), [students])
-  const subjects = dates.map((_, i) => subj0[i] ?? DEF_SUBJECTS[i] ?? '')
-  const setSubject = (di: number, v: string): void => setSubj(dates.map((_, i) => (i === di ? v : subjects[i])))
-  const itemsOf = (di: number): string[] => subjects[di].split(/[,，]/).map((x) => x.trim()).filter(Boolean)
+  const days = dates.map((_, i) => days0[i] ?? DEF_DAYS[i] ?? { name: '', parts: '1, 2, 3' })
+  const setDay = (di: number, p: Partial<Day>): void => setDays(dates.map((_, i) => (i === di ? { ...days[i], ...p } : days[i])))
+  const cols: SheetDay[] = days.map((d, i) => ({ no: i + 1, date: dates[i], name: d.name.trim(), parts: d.parts.split(/[,，]/).map((x) => x.trim()).filter(Boolean) }))
   const [outIds, setOut] = useKeep<string[]>(`exam-out-${evKey}`, [])
   const out = new Set(outIds)
 
   const examMonth = (ev?.day ?? manStart).slice(0, 7)
   const { map: absMap } = useMonthAbsences(examMonth, actives)
   const absN = (id: string): number => absMap?.get(id)?.n ?? 0
-
 
   const preps = actives.filter(isPrep)
   const pool = actives.filter((s) => !(skipPrep && isPrep(s))).filter((s) => kind === 'all' || (kind === 'poom' ? beltKind(s.belt_rank) === 'poom' : beltKind(s.belt_rank) !== 'poom'))
@@ -75,13 +76,13 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
     return byName
   }
   const groupOf = (s: StudentFull): string => sort === 'session' ? (s.session_no ? `${s.session_no}부 ${SESSION_TIMES[s.session_no] ?? ''}` : '부 없음') : sort === 'grade' ? gradeName(s.grade) : sort === 'belt' ? (normBelt(s.belt_rank) ?? '띠 없음') : ''
-  const list = pool.filter((s) => !dropped.includes(s)).sort(cmp)   // 심사는 3일 모두 같은 아이들이 봄
-  const dayList = (_di: number): StudentFull[] => list
+  const list = pool.filter((s) => !dropped.includes(s)).sort(cmp)   // 3일 모두 같은 아이들
   const title = ev?.title || '승급심사'
+  const nParts = cols.reduce((a, c) => a + Math.max(1, c.parts.length), 0)
 
   const doPrint = (): void => {
     const st = document.createElement('style')
-    st.textContent = `@page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 9mm; }`
+    st.textContent = '@page { size: A4 landscape; margin: 8mm; }'
     document.head.appendChild(st)
     document.body.classList.add('print-exam')
     const done = (): void => { document.body.classList.remove('print-exam'); st.remove(); window.removeEventListener('afterprint', done) }
@@ -90,13 +91,10 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
     setTimeout(done, 1500)
   }
 
-  const days = showDay === 'all' ? dates.map((_, i) => i) : [showDay]
-  const sheets = (forPrint: boolean): JSX.Element => (
-    <div className={forPrint ? 'exam-sheets' : 'exam-sheets exam-screen'}>
-      {days.map((di) => <DaySheet key={di} title={title} date={dates[di]} di={di} subject={subjects[di]} skipPrep={skipPrep && preps.length > 0} list={dayList(di).filter((s) => forPrint ? !out.has(s.id) : true)}
-        out={out} onToggle={forPrint ? undefined : (id) => setOut(out.has(id) ? outIds.filter((x) => x !== id) : [...outIds, id])}
-        items={itemsOf(di)} groupOf={groupOf} breakEach={breakEach && sort !== 'name' && sort !== 'code'} blank={blank} />)}
-    </div>
+  const sheet = (forPrint: boolean): JSX.Element => (
+    <Sheet title={title} days={cols} skipPrep={skipPrep && preps.length > 0} list={forPrint ? list.filter((s) => !out.has(s.id)) : list}
+      out={out} onToggle={forPrint ? undefined : (id) => setOut(out.has(id) ? outIds.filter((x) => x !== id) : [...outIds, id])}
+      groupOf={groupOf} breakEach={breakEach && sort !== 'name' && sort !== 'code'} blank={blank} />
   )
 
   return (
@@ -121,12 +119,12 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
           {dates.map((d, di) => (
             <div key={d} className="exam-day">
               <b>{di + 1}일차 <span className="muted small">{md(d)}</span></b>
-              <input value={subjects[di]} onChange={(e) => setSubject(di, e.target.value)} placeholder="종목 (예: 품새)" aria-label={`${di + 1}일차 종목`} list="exam-subj" />
-              <span className="muted tiny">{list.length}명</span>
+              <input value={days[di].name} onChange={(e) => setDay(di, { name: e.target.value })} placeholder="종목 (예: 품새)" aria-label={`${di + 1}일차 종목`} list="exam-subj" className="exam-subj" />
+              <input value={days[di].parts} onChange={(e) => setDay(di, { parts: e.target.value })} placeholder="채점할 부분 (쉼표로, 예: 정확성, 힘, 태도)" aria-label={`${di + 1}일차 채점 부분`} className="exam-parts" />
             </div>
           ))}
           <datalist id="exam-subj">{['품새', '줄넘기', '격파', '발차기', '겨루기', '기본동작', '체력'].map((x) => <option key={x} value={x} />)}</datalist>
-          <p className="muted tiny" style={{ margin: 0 }}>날마다 종목을 적어요. 한 날에 여러 개면 쉼표로 (예: 품새, 기본동작). 심사는 모든 날 같은 아이들이 봐요.</p>
+          <p className="muted tiny" style={{ margin: 0 }}>날마다 종목과 채점할 부분을 적어요 (부분은 쉼표로 나눠요, 3칸 정도 권장). 1·2·3일차가 한 장에 다 나와요.</p>
         </div>
 
         <div className="exam-grid">
@@ -139,9 +137,6 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
           <label>빈 줄 (추가 응시자용)
             <select value={blank} onChange={(e) => setBlank(Number(e.target.value))}>{[0, 2, 3, 5, 8].map((n) => <option key={n} value={n}>{n}줄</option>)}</select>
           </label>
-          <label>용지
-            <select value={landscape ? 'l' : 'p'} onChange={(e) => setLandscape(e.target.value === 'l')}><option value="l">A4 가로</option><option value="p">A4 세로</option></select>
-          </label>
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: '6px 16px' }}>
           <label className="inline"><input type="checkbox" checked={skipPrep} onChange={(e) => setSkipPrep(e.target.checked)} /> 입시반 빼기 (자동 합격 {preps.length}명)</label>
@@ -151,76 +146,74 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
       </div>
 
       <div className="card exam-printbar">
-        <div className="pills">
-          {dates.map((d, di) => <button key={d} className={showDay === di ? 'pill on' : 'pill'} onClick={() => setShowDay(di)}>{di + 1}일차 <small>{subjects[di] && `· ${subjects[di]} `}{list.filter((s) => !out.has(s.id)).length}</small></button>)}
-          {dates.length > 1 && <button className={showDay === 'all' ? 'pill on' : 'pill'} onClick={() => setShowDay('all')}>전체 날짜</button>}
-        </div>
-        <button className="primary" onClick={doPrint}>🖨 {showDay === 'all' ? '전체 날짜' : `${(showDay as number) + 1}일차`} 인쇄</button>
+        <button className="primary" onClick={doPrint}>🖨 채점표 인쇄 (A4 가로)</button>
+        <span className="muted small">{list.filter((s) => !out.has(s.id)).length}명 · 채점 칸 {nParts}개</span>
         <span className="muted tiny">아래 표에서 이름을 누르면 이번 채점표에서 뺄 수 있어요 (다시 누르면 넣기).</span>
       </div>
 
-      {sheets(false)}
-      {createPortal(<div className="exam-print-root">{sheets(true)}</div>, document.body)}
+      <div className="exam-screen">{sheet(false)}</div>
+      {createPortal(<div className="exam-print-root">{sheet(true)}</div>, document.body)}
     </div>
   )
 }
 
-function DaySheet({ title, date, di, subject, skipPrep, list, out, onToggle, items, groupOf, breakEach, blank }: {
-  title: string; date: string; di: number; subject: string; skipPrep: boolean; list: StudentFull[]; out: Set<string>; onToggle?: (id: string) => void
-  items: string[]; groupOf: (s: StudentFull) => string; breakEach: boolean; blank: number
+interface SheetDay { no: number; date: string; name: string; parts: string[] }
+
+function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach, blank }: {
+  title: string; days: SheetDay[]; skipPrep: boolean; list: StudentFull[]; out: Set<string>; onToggle?: (id: string) => void
+  groupOf: (s: StudentFull) => string; breakEach: boolean; blank: number
 }): JSX.Element {
-  const many = items.length > 1
-  const cols = 7 + items.length + (many ? 1 : 0) + 2
+  const partsOf = (d: SheetDay): string[] => (d.parts.length ? d.parts : [''])
+  const nScore = days.reduce((a, d) => a + partsOf(d).length, 0)
+  const cols = 4 + nScore + 3
   const groups: { g: string; rows: StudentFull[] }[] = []
   for (const s of list) { const g = groupOf(s); const last = groups[groups.length - 1]; if (last && last.g === g) last.rows.push(s); else groups.push({ g, rows: [s] }) }
-  const counted = list.filter((s) => !out.has(s.id)).length
   let no = 0
-  const head = (sub: string, n = counted): JSX.Element => (
+  const head = (sub: string, n: number): JSX.Element => (
     <div className="exam-head">
-      <h2>{title} 채점표 <span>{di + 1}일차{subject ? ` · ${subject}` : ''} · {md(date)}</span></h2>
+      <h2>{title} 채점표 <span>{days.map((d) => `${d.no}일차 ${d.name || ''} ${md(d.date)}`.replace(/\s+/g, ' ')).join(' · ')}</span></h2>
       <div className="exam-meta">
         <span>{sub ? `${sub} · ` : ''}{n}명{skipPrep ? ' (입시반 자동 합격 제외)' : ''}</span>
         <span>심사위원 ______________ (서명)</span>
       </div>
     </div>
   )
+  const scoreCells = (k: string): JSX.Element[] => days.flatMap((d) => partsOf(d).map((_, j) => <td key={`${k}-${d.no}-${j}`} className={j === 0 ? 'c-score day-start' : 'c-score'} />))
   const table = (rows: StudentFull[], withBlank: boolean): JSX.Element => (
     <table className="exam-table">
       <thead>
         <tr>
-          <th className="c-no">번호</th><th className="c-name">이름</th><th>학년</th><th>부</th><th>현재 띠</th><th>응시 띠</th><th>성별</th>
-          {items.map((it) => <th key={it} className="c-score">{it}{many ? '' : ' 점수'}</th>)}
-          {many && <th className="c-score">합계</th>}<th className="c-pass">판정</th><th className="c-memo">비고</th>
+          <th rowSpan={2} className="c-no">번호</th><th rowSpan={2} className="c-name">이름</th><th rowSpan={2} className="c-belt">학년</th><th rowSpan={2} className="c-belt">띠</th>
+          {days.map((d) => <th key={d.no} colSpan={partsOf(d).length} className="day-start day-h">{d.no}일차{d.name ? ` ${d.name}` : ''} <small>{md(d.date)}</small></th>)}
+          <th rowSpan={2} className="c-score">총점</th><th rowSpan={2} className="c-pass">판정</th><th rowSpan={2} className="c-memo">비고</th>
         </tr>
+        <tr>{days.flatMap((d) => partsOf(d).map((p, j) => <th key={`${d.no}-${j}`} className={j === 0 ? 'c-score day-start part-h' : 'c-score part-h'}>{p}</th>))}</tr>
       </thead>
       <tbody>
         {rows.map((s, i) => {
-          const x = out.has(s.id), b = normBelt(s.belt_rank), nb = nextBelt(b)
+          const x = out.has(s.id), b = normBelt(s.belt_rank)
           if (!x) no++
           return [
             !breakEach && groupOf(s) && (i === 0 || groupOf(rows[i - 1]) !== groupOf(s)) ? <tr key={`g-${s.id}`} className="exam-group"><td colSpan={cols}>{groupOf(s)}</td></tr> : null,
             <tr key={s.id} className={x ? 'out' : ''}>
               <td className="c-no">{x ? '' : no}</td>
               <td className="c-name">{onToggle ? <button className="linkish" onClick={() => onToggle(s.id)} title={x ? '다시 넣기' : '이번 채점표에서 빼기'}>{s.name}</button> : s.name}</td>
-              <td>{s.grade?.replace('-', '')}</td>
-              <td>{s.session_no ? `${s.session_no}부` : ''}</td>
-              <td><i className="exam-dot" style={beltStyle(b)} />{b ?? ''}</td>
-              <td>{b === '4품' ? '' : nb ?? ''}</td>
-              <td>{s.gender}</td>
-              {items.map((it) => <td key={it} className="c-score" />)}
-              {many && <td className="c-score" />}<td className="c-pass">합 · 불</td><td className="c-memo" />
+              <td className="c-belt">{s.grade?.replace('-', '')}</td>
+              <td className="c-belt"><i className="exam-dot" style={beltStyle(b)} />{b ?? ''}</td>
+              {scoreCells(s.id)}
+              <td className="c-score" /><td className="c-pass">합 · 불</td><td className="c-memo" />
             </tr>
           ]
         })}
         {withBlank && Array.from({ length: blank }, (_, i) => (
-          <tr key={`b${i}`} className="exam-blank"><td className="c-no" /><td className="c-name" /><td /><td /><td /><td /><td />{items.map((it) => <td key={it} className="c-score" />)}{many && <td className="c-score" />}<td className="c-pass">합 · 불</td><td className="c-memo" /></tr>
+          <tr key={`b${i}`} className="exam-blank"><td className="c-no" /><td className="c-name" /><td className="c-belt" /><td className="c-belt" />{scoreCells(`b${i}`)}<td className="c-score" /><td className="c-pass">합 · 불</td><td className="c-memo" /></tr>
         ))}
-        {!rows.length && !withBlank && <tr><td colSpan={cols} className="muted">아이가 없어요</td></tr>}
       </tbody>
     </table>
   )
+  const n = (rows: StudentFull[]): number => rows.filter((s) => !out.has(s.id)).length
   if (breakEach && groups.length > 1) {
-    return <>{groups.map((gr, i) => <section key={gr.g} className="exam-day-sheet">{head(gr.g, gr.rows.filter((s) => !out.has(s.id)).length)}{table(gr.rows, i === groups.length - 1)}</section>)}</>
+    return <>{groups.map((gr, i) => <section key={gr.g} className="exam-day-sheet">{head(gr.g, n(gr.rows))}{table(gr.rows, i === groups.length - 1)}</section>)}</>
   }
-  return <section className="exam-day-sheet">{head('')}{table(list, true)}</section>
+  return <section className="exam-day-sheet">{head('', n(list))}{table(list, true)}</section>
 }

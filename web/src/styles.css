@@ -1489,3 +1489,21 @@ html, body { overflow-x: clip; }
 .exam-opts label.inline input { width: 20px; height: 20px; margin: 0; flex: none; }
 .tabbar em.tl-wide { font-style: normal; }
 @media (max-width: 419px) { .tabbar em.tl-wide { display: none; } }
+.exam-day { grid-template-columns: 110px minmax(80px, 140px) minmax(0, 1fr); }
+@media (max-width: 600px) { .exam-day { grid-template-columns: 1fr 1fr; } .exam-day .exam-parts { grid-column: 1 / -1; } .exam-day > b { grid-column: 1 / -1; } }
+.exam-day input { min-width: 0; }
+.exam-screen { overflow-x: auto; background: #fff; border-radius: 14px; padding: 12px; }
+.exam-table .c-belt { width: 1%; white-space: nowrap; padding-left: 4px; padding-right: 4px; }
+.exam-table .c-name { width: 1%; padding-right: 10px; }
+.exam-table .c-score { min-width: 40px; }
+.exam-table .part-h { font-size: 11px; font-weight: 600; white-space: normal; word-break: keep-all; }
+.exam-table .day-h { background: #e3e8f5; }
+.exam-table .day-h small { font-weight: 400; }
+.exam-table .day-start { border-left: 2.5px solid #000; }
+@media print {
+  .exam-print-root .exam-table { font-size: 10pt; }
+  .exam-print-root .exam-table th, .exam-print-root .exam-table td { height: 8mm; padding: 0.5mm 1mm; }
+  .exam-print-root .exam-table .c-belt, .exam-print-root .exam-table .c-name { padding: 0.5mm 1.5mm; }
+  .exam-print-root .exam-head h2 { font-size: 14pt; }
+  .exam-print-root .exam-head h2 span { font-size: 10pt; }
+}
