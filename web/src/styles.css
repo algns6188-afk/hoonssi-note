@@ -1507,3 +1507,10 @@ html, body { overflow-x: clip; }
   .exam-print-root .exam-head h2 { font-size: 14pt; }
   .exam-print-root .exam-head h2 span { font-size: 10pt; }
 }
+.exam-dh-edit, .exam-ph-edit { display: inline-flex; align-items: center; gap: 4px; justify-content: center; }
+.exam-hin { border: 1px dashed #9aa6c4; background: #fff; border-radius: 6px; padding: 2px 4px; font: inherit; text-align: center; min-width: 0; width: 100%; }
+.exam-dh-edit .exam-hin { width: 6em; font-weight: 700; }
+.exam-ph-edit .exam-hin { width: 6.5em; font-size: 12px; }
+.exam-hin:focus { border-style: solid; border-color: var(--brand); outline: none; }
+.exam-hbtn { border: 0; background: #fff; border-radius: 6px; padding: 2px 6px; font-size: 11px; color: #556; cursor: pointer; white-space: nowrap; }
+.exam-hbtn.x { padding: 2px 4px; color: #c33; background: none; }

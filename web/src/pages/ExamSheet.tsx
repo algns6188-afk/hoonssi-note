@@ -56,7 +56,7 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const actives = useMemo(() => (students as StudentFull[]).filter((s) => s.active), [students])
   const days = dates.map((_, i) => days0[i] ?? DEF_DAYS[i] ?? { name: '', parts: '1, 2, 3' })
   const setDay = (di: number, p: Partial<Day>): void => setDays(dates.map((_, i) => (i === di ? { ...days[i], ...p } : days[i])))
-  const cols: SheetDay[] = days.map((d, i) => ({ no: i + 1, date: dates[i], name: d.name.trim(), parts: d.parts.split(/[,，]/).map((x) => x.trim()).filter(Boolean) }))
+  const cols: SheetDay[] = days.map((d, i) => ({ no: i + 1, date: dates[i], name: d.name.trim(), parts: d.parts.split(/[,，]/).map((x) => x.trim()) }))
   const [outIds, setOut] = useKeep<string[]>(`exam-out-${evKey}`, [])
   const out = new Set(outIds)
 
@@ -94,7 +94,11 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const sheet = (forPrint: boolean): JSX.Element => (
     <Sheet title={title} days={cols} skipPrep={skipPrep && preps.length > 0} list={forPrint ? list.filter((s) => !out.has(s.id)) : list}
       out={out} onToggle={forPrint ? undefined : (id) => setOut(out.has(id) ? outIds.filter((x) => x !== id) : [...outIds, id])}
-      groupOf={groupOf} breakEach={breakEach && sort !== 'name' && sort !== 'code'} blank={blank} />
+      groupOf={groupOf} breakEach={breakEach && sort !== 'name' && sort !== 'code'} blank={blank}
+      edit={forPrint ? undefined : {
+        name: (di, v) => setDay(di, { name: v }),
+        parts: (di, ps) => setDay(di, { parts: ps.join(', ') })
+      }} />
   )
 
   return (
@@ -159,9 +163,10 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
 
 interface SheetDay { no: number; date: string; name: string; parts: string[] }
 
-function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach, blank }: {
+function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach, blank, edit }: {
   title: string; days: SheetDay[]; skipPrep: boolean; list: StudentFull[]; out: Set<string>; onToggle?: (id: string) => void
   groupOf: (s: StudentFull) => string; breakEach: boolean; blank: number
+  edit?: { name: (di: number, v: string) => void; parts: (di: number, ps: string[]) => void }
 }): JSX.Element {
   const partsOf = (d: SheetDay): string[] => (d.parts.length ? d.parts : [''])
   const nScore = days.reduce((a, d) => a + partsOf(d).length, 0)
@@ -184,10 +189,28 @@ function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach,
       <thead>
         <tr>
           <th rowSpan={2} className="c-no">번호</th><th rowSpan={2} className="c-name">이름</th><th rowSpan={2} className="c-belt">학년</th><th rowSpan={2} className="c-belt">띠</th>
-          {days.map((d) => <th key={d.no} colSpan={partsOf(d).length} className="day-start day-h">{d.no}일차{d.name ? ` ${d.name}` : ''} <small>{md(d.date)}</small></th>)}
+          {days.map((d) => (
+            <th key={d.no} colSpan={partsOf(d).length} className="day-start day-h">
+              {edit ? (
+                <span className="exam-dh-edit">{d.no}일차 <input className="exam-hin" value={d.name} placeholder="종목" aria-label={`${d.no}일차 종목`} onChange={(e) => edit.name(d.no - 1, e.target.value)} />
+                  <small>{md(d.date)}</small>
+                  <button className="exam-hbtn" title="채점 칸 하나 더" onClick={() => edit.parts(d.no - 1, [...d.parts, ''])}>＋칸</button>
+                </span>
+              ) : <>{d.no}일차{d.name ? ` ${d.name}` : ''} <small>{md(d.date)}</small></>}
+            </th>
+          ))}
           <th rowSpan={2} className="c-score">총점</th><th rowSpan={2} className="c-pass">판정</th><th rowSpan={2} className="c-memo">비고</th>
         </tr>
-        <tr>{days.flatMap((d) => partsOf(d).map((p, j) => <th key={`${d.no}-${j}`} className={j === 0 ? 'c-score day-start part-h' : 'c-score part-h'}>{p}</th>))}</tr>
+        <tr>{days.flatMap((d) => partsOf(d).map((p, j) => (
+          <th key={`${d.no}-${j}`} className={j === 0 ? 'c-score day-start part-h' : 'c-score part-h'}>
+            {edit ? (
+              <span className="exam-ph-edit">
+                <input className="exam-hin" value={p} placeholder="채점 부분" aria-label={`${d.no}일차 ${j + 1}번째 채점 부분`} onChange={(e) => edit.parts(d.no - 1, d.parts.map((x, k) => (k === j ? e.target.value.replace(/[,，]/g, ' ') : x)))} />
+                {d.parts.length > 1 && <button className="exam-hbtn x" title="이 칸 지우기" aria-label="이 칸 지우기" onClick={() => edit.parts(d.no - 1, d.parts.filter((_, k) => k !== j))}>✕</button>}
+              </span>
+            ) : p}
+          </th>
+        )))}</tr>
       </thead>
       <tbody>
         {rows.map((s, i) => {

@@ -122,7 +122,7 @@ export default function AdminApp({ member }: { member: Member }): JSX.Element {
         {([['todo', '📋', '할 일'], ['today', '✅', '출석'], ['students', '🥋', '학생'], ['exam', '🏅', '승급심사'], ['roster', '👥', '명단'], ['billing', '💳', '수납'], ['shuttle', '🚐', '차량'], ['more', '⋯', '더보기']] as const).map(([id, icon, label]) => (
           <div key={id} className="tab-group">
             <button className={tab === id || (id === 'more' && tab === 'timeline') ? 'on' : ''} onClick={() => { setTab(id); if (id === 'today') setAtt('today'); if (id === 'shuttle') setShv('table') }}>
-              <span>{icon}</span>{label === '승급심사' ? <><em className="tl-wide">승급</em>심사</> : label}{id === 'todo' && todoCount > 0 && <b className="tab-badge">{todoCount}</b>}
+              <span>{icon}</span>{label === '승급심사' ? <bdi><em className="tl-wide">승급</em>심사</bdi> : label}{id === 'todo' && todoCount > 0 && <b className="tab-badge">{todoCount}</b>}
             </button>
             {id === 'shuttle' && tab === 'shuttle' && (
               <div className="subnav">
