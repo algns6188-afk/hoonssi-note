@@ -41,7 +41,8 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const [kind, setKind] = useKeep<'all' | 'kup' | 'poom'>('exam-kind', 'all')
   const [onlyOk, setOnlyOk] = useKeep<boolean>('exam-only-ok', true)
   const [blank, setBlank] = useKeep<number>('exam-blank', 3)
-  const [perPage, setPerPage] = useKeep<number>('exam-per-page', 14)
+  const [perPage, setPerPage] = useKeep<number>('exam-per-page2', 18)
+  const [skipNoSess, setSkipNoSess] = useKeep<boolean>('exam-skip-nosess', true)
 
   useEffect(() => {
     supabase.from('dojang_events').select('id,title,day,end_day').ilike('title', '%심사%').gte('day', addDays(kstToday(), -120)).order('day').then(({ data }) => setEvs((data ?? []) as Ev[]))
@@ -66,7 +67,8 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const absN = (id: string): number => absMap?.get(id)?.n ?? 0
 
   const preps = actives.filter(isPrep)
-  const pool = actives.filter((s) => !(skipPrep && isPrep(s))).filter((s) => kind === 'all' || (kind === 'poom' ? beltKind(s.belt_rank) === 'poom' : beltKind(s.belt_rank) !== 'poom'))
+  const noSess = actives.filter((s) => !s.session_no && !(skipPrep && isPrep(s)))
+  const pool = actives.filter((s) => !(skipPrep && isPrep(s)) && !(skipNoSess && !s.session_no)).filter((s) => kind === 'all' || (kind === 'poom' ? beltKind(s.belt_rank) === 'poom' : beltKind(s.belt_rank) !== 'poom'))
   const dropped = onlyOk && absMap ? pool.filter((s) => absN(s.id) >= EXAM_MAX_ABSENT) : []
   const cmp = (a: StudentFull, b: StudentFull): number => {
     const byName = a.name.localeCompare(b.name, 'ko')
@@ -76,14 +78,14 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
     if (sort === 'code') return (Number(a.code) || 9999) - (Number(b.code) || 9999) || byName
     return byName
   }
-  const groupOf = (s: StudentFull): string => sort === 'session' ? (s.session_no ? `${s.session_no}부 ${SESSION_TIMES[s.session_no] ?? ''}` : '부 없음') : sort === 'grade' ? gradeName(s.grade) : sort === 'belt' ? (normBelt(s.belt_rank) ?? '띠 없음') : ''
+  const groupOf = (s: StudentFull): string => sort === 'session' ? (s.session_no ? `${s.session_no}부 ${SESSION_TIMES[s.session_no] ?? ''}` : '') : sort === 'grade' ? gradeName(s.grade) : sort === 'belt' ? (normBelt(s.belt_rank) ?? '띠 없음') : ''
   const list = pool.filter((s) => !dropped.includes(s)).sort(cmp)   // 3일 모두 같은 아이들
   const title = ev?.title || '승급심사'
   const nParts = cols.reduce((a, c) => a + Math.max(1, c.parts.length), 0)
 
   const doPrint = (): void => {
     const st = document.createElement('style')
-    st.textContent = `@page { size: A4 landscape; margin: 8mm; } body.print-exam { --exam-rh: ${Math.max(7.5, Math.min(12, Math.floor(150 / perPage * 10) / 10))}mm; --exam-fs: ${perPage <= 12 ? 13 : perPage <= 16 ? 12 : 11}pt; }`
+    st.textContent = `@page { size: A4 landscape; margin: 8mm; } body.print-exam { --exam-rh: ${Math.max(6.5, Math.min(12, Math.floor(155 / perPage * 10) / 10))}mm; --exam-fs: ${perPage <= 14 ? 12 : perPage <= 18 ? 11 : 10}pt; }`
     document.head.appendChild(st)
     document.body.classList.add('print-exam')
     const done = (): void => { document.body.classList.remove('print-exam'); st.remove(); window.removeEventListener('afterprint', done) }
@@ -140,7 +142,7 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
             <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="all">전체</option><option value="kup">유급자(색띠)</option><option value="poom">유품(단)자</option></select>
           </label>
           <label>인쇄 한 장에
-            <select value={perPage} onChange={(e) => setPerPage(Number(e.target.value))}>{[10, 12, 14, 16, 18, 20].map((n) => <option key={n} value={n}>{n}줄 (글씨 {n <= 12 ? '크게' : n <= 16 ? '보통' : '작게'})</option>)}</select>
+            <select value={perPage} onChange={(e) => setPerPage(Number(e.target.value))}>{[12, 14, 16, 18, 20, 22, 24].map((n) => <option key={n} value={n}>{n}줄 (글씨 {n <= 14 ? '크게' : n <= 18 ? '보통' : '작게'})</option>)}</select>
           </label>
           <label>빈 줄 (추가 응시자용)
             <select value={blank} onChange={(e) => setBlank(Number(e.target.value))}>{[0, 2, 3, 5, 8].map((n) => <option key={n} value={n}>{n}줄</option>)}</select>
@@ -148,6 +150,7 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
         </div>
         <div className="row" style={{ flexWrap: 'wrap', gap: '6px 16px' }}>
           <label className="inline"><input type="checkbox" checked={skipPrep} onChange={(e) => setSkipPrep(e.target.checked)} /> 입시반 빼기 (자동 합격 {preps.length}명)</label>
+          {noSess.length > 0 && <label className="inline"><input type="checkbox" checked={skipNoSess} onChange={(e) => setSkipNoSess(e.target.checked)} /> 부 없는 아이 빼기 ({noSess.length}명)</label>}
           <label className="inline"><input type="checkbox" checked={onlyOk} onChange={(e) => setOnlyOk(e.target.checked)} /> 결석 {EXAM_MAX_ABSENT}회 이상은 빼기{onlyOk && dropped.length ? ` (${dropped.length}명 빠짐)` : ''}</label>
           {sort !== 'name' && sort !== 'code' && <label className="inline"><input type="checkbox" checked={breakEach} onChange={(e) => setBreakEach(e.target.checked)} /> {SORTS.find((x) => x[0] === sort)?.[1].replace('별', '')}마다 새 쪽에서 시작</label>}
         </div>
@@ -183,7 +186,6 @@ function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach,
     if (g && (i === 0 || groupOf(list[i - 1]) !== g)) items.push({ k: 'g', g })
     items.push({ k: 's', s: st, no: out.has(st.id) ? 0 : ++no })
   })
-  for (let i = 0; i < blank; i++) items.push({ k: 'b', i })
   // 인쇄: 한 장에 perPage 줄씩 끊고, 같은 부가 다음 장으로 이어지면 그 장 맨 위에 '○부 (이어서)'
   const pages: Item[][] = []
   if (!perPage) pages.push(items)
@@ -199,6 +201,12 @@ function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach,
       cur.push(it)
     }
     flush()
+  }
+  // 빈 줄은 마지막 장 남는 자리에만 (빈 줄 때문에 새 장이 생기지 않게)
+  {
+    const last = pages[pages.length - 1] ?? (pages[0] = [])
+    const room = perPage ? Math.max(0, perPage - last.length) : blank
+    for (let i = 0; i < Math.min(blank, room); i++) last.push({ k: 'b', i })
   }
   const head = (pi: number): JSX.Element => (
     <div className="exam-head">
