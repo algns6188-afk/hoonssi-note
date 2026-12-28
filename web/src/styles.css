@@ -1514,3 +1514,12 @@ html, body { overflow-x: clip; }
 .exam-hin:focus { border-style: solid; border-color: var(--brand); outline: none; }
 .exam-hbtn { border: 0; background: #fff; border-radius: 6px; padding: 2px 6px; font-size: 11px; color: #556; cursor: pointer; white-space: nowrap; }
 .exam-hbtn.x { padding: 2px 4px; color: #c33; background: none; }
+.exam-cont { font-weight: 400; color: #666; }
+@media print {
+  .exam-print-root .exam-table { font-size: var(--exam-fs, 12pt); }
+  .exam-print-root .exam-table td { height: var(--exam-rh, 10mm); }
+  .exam-print-root .exam-table th { height: 7mm; }
+  .exam-print-root .exam-table .part-h { font-size: 10pt; }
+  .exam-print-root .exam-table .c-name { min-width: 22mm; }
+  .exam-print-root .exam-head { margin-bottom: 1mm; }
+}

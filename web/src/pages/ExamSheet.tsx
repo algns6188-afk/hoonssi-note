@@ -41,6 +41,7 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const [kind, setKind] = useKeep<'all' | 'kup' | 'poom'>('exam-kind', 'all')
   const [onlyOk, setOnlyOk] = useKeep<boolean>('exam-only-ok', true)
   const [blank, setBlank] = useKeep<number>('exam-blank', 3)
+  const [perPage, setPerPage] = useKeep<number>('exam-per-page', 14)
 
   useEffect(() => {
     supabase.from('dojang_events').select('id,title,day,end_day').ilike('title', '%심사%').gte('day', addDays(kstToday(), -120)).order('day').then(({ data }) => setEvs((data ?? []) as Ev[]))
@@ -82,7 +83,7 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
 
   const doPrint = (): void => {
     const st = document.createElement('style')
-    st.textContent = '@page { size: A4 landscape; margin: 8mm; }'
+    st.textContent = `@page { size: A4 landscape; margin: 8mm; } body.print-exam { --exam-rh: ${Math.max(7.5, Math.min(12, Math.floor(150 / perPage * 10) / 10))}mm; --exam-fs: ${perPage <= 12 ? 13 : perPage <= 16 ? 12 : 11}pt; }`
     document.head.appendChild(st)
     document.body.classList.add('print-exam')
     const done = (): void => { document.body.classList.remove('print-exam'); st.remove(); window.removeEventListener('afterprint', done) }
@@ -94,7 +95,7 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
   const sheet = (forPrint: boolean): JSX.Element => (
     <Sheet title={title} days={cols} skipPrep={skipPrep && preps.length > 0} list={forPrint ? list.filter((s) => !out.has(s.id)) : list}
       out={out} onToggle={forPrint ? undefined : (id) => setOut(out.has(id) ? outIds.filter((x) => x !== id) : [...outIds, id])}
-      groupOf={groupOf} breakEach={breakEach && sort !== 'name' && sort !== 'code'} blank={blank}
+      groupOf={groupOf} breakEach={breakEach && sort !== 'name' && sort !== 'code'} blank={blank} perPage={forPrint ? perPage : 0}
       edit={forPrint ? undefined : {
         name: (di, v) => setDay(di, { name: v }),
         parts: (di, ps) => setDay(di, { parts: ps.join(', ') })
@@ -138,6 +139,9 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
           <label>누구
             <select value={kind} onChange={(e) => setKind(e.target.value as typeof kind)}><option value="all">전체</option><option value="kup">유급자(색띠)</option><option value="poom">유품(단)자</option></select>
           </label>
+          <label>인쇄 한 장에
+            <select value={perPage} onChange={(e) => setPerPage(Number(e.target.value))}>{[10, 12, 14, 16, 18, 20].map((n) => <option key={n} value={n}>{n}줄 (글씨 {n <= 12 ? '크게' : n <= 16 ? '보통' : '작게'})</option>)}</select>
+          </label>
           <label>빈 줄 (추가 응시자용)
             <select value={blank} onChange={(e) => setBlank(Number(e.target.value))}>{[0, 2, 3, 5, 8].map((n) => <option key={n} value={n}>{n}줄</option>)}</select>
           </label>
@@ -163,28 +167,50 @@ export default function ExamSheet({ students }: { students: Student[] }): JSX.El
 
 interface SheetDay { no: number; date: string; name: string; parts: string[] }
 
-function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach, blank, edit }: {
+function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach, blank, perPage, edit }: {
   title: string; days: SheetDay[]; skipPrep: boolean; list: StudentFull[]; out: Set<string>; onToggle?: (id: string) => void
-  groupOf: (s: StudentFull) => string; breakEach: boolean; blank: number
+  groupOf: (s: StudentFull) => string; breakEach: boolean; blank: number; perPage: number
   edit?: { name: (di: number, v: string) => void; parts: (di: number, ps: string[]) => void }
 }): JSX.Element {
   const partsOf = (d: SheetDay): string[] => (d.parts.length ? d.parts : [''])
   const nScore = days.reduce((a, d) => a + partsOf(d).length, 0)
   const cols = 4 + nScore + 3
-  const groups: { g: string; rows: StudentFull[] }[] = []
-  for (const s of list) { const g = groupOf(s); const last = groups[groups.length - 1]; if (last && last.g === g) last.rows.push(s); else groups.push({ g, rows: [s] }) }
+  type Item = { k: 'g'; g: string; cont?: boolean } | { k: 's'; s: StudentFull; no: number } | { k: 'b'; i: number }
+  const items: Item[] = []
   let no = 0
-  const head = (sub: string, n: number): JSX.Element => (
+  list.forEach((st, i) => {
+    const g = groupOf(st)
+    if (g && (i === 0 || groupOf(list[i - 1]) !== g)) items.push({ k: 'g', g })
+    items.push({ k: 's', s: st, no: out.has(st.id) ? 0 : ++no })
+  })
+  for (let i = 0; i < blank; i++) items.push({ k: 'b', i })
+  // 인쇄: 한 장에 perPage 줄씩 끊고, 같은 부가 다음 장으로 이어지면 그 장 맨 위에 '○부 (이어서)'
+  const pages: Item[][] = []
+  if (!perPage) pages.push(items)
+  else {
+    let cur: Item[] = [], g = ''
+    const flush = (): void => { if (cur.length) pages.push(cur); cur = [] }
+    for (const it of items) {
+      if (it.k === 'g') {
+        if ((breakEach && cur.some((x) => x.k === 's')) || cur.length >= perPage - 1) flush()   // 묶음 제목만 장 끝에 남지 않게
+        g = it.g; cur.push(it); continue
+      }
+      if (cur.length >= perPage) { flush(); if (it.k === 's' && g) cur.push({ k: 'g', g, cont: true }) }
+      cur.push(it)
+    }
+    flush()
+  }
+  const head = (pi: number): JSX.Element => (
     <div className="exam-head">
       <h2>{title} 채점표 <span>{days.map((d) => `${d.no}일차 ${d.name || ''} ${md(d.date)}`.replace(/\s+/g, ' ')).join(' · ')}</span></h2>
       <div className="exam-meta">
-        <span>{sub ? `${sub} · ` : ''}{n}명{skipPrep ? ' (입시반 자동 합격 제외)' : ''}</span>
+        <span>{no}명{skipPrep ? ' (입시반 자동 합격 제외)' : ''}{pages.length > 1 ? ` · ${pi + 1} / ${pages.length}쪽` : ''}</span>
         <span>심사위원 ______________ (서명)</span>
       </div>
     </div>
   )
   const scoreCells = (k: string): JSX.Element[] => days.flatMap((d) => partsOf(d).map((_, j) => <td key={`${k}-${d.no}-${j}`} className={j === 0 ? 'c-score day-start' : 'c-score'} />))
-  const table = (rows: StudentFull[], withBlank: boolean): JSX.Element => (
+  const table = (rows: Item[]): JSX.Element => (
     <table className="exam-table">
       <thead>
         <tr>
@@ -213,30 +239,23 @@ function Sheet({ title, days, skipPrep, list, out, onToggle, groupOf, breakEach,
         )))}</tr>
       </thead>
       <tbody>
-        {rows.map((s, i) => {
-          const x = out.has(s.id), b = normBelt(s.belt_rank)
-          if (!x) no++
-          return [
-            !breakEach && groupOf(s) && (i === 0 || groupOf(rows[i - 1]) !== groupOf(s)) ? <tr key={`g-${s.id}`} className="exam-group"><td colSpan={cols}>{groupOf(s)}</td></tr> : null,
-            <tr key={s.id} className={x ? 'out' : ''}>
-              <td className="c-no">{x ? '' : no}</td>
-              <td className="c-name">{onToggle ? <button className="linkish" onClick={() => onToggle(s.id)} title={x ? '다시 넣기' : '이번 채점표에서 빼기'}>{s.name}</button> : s.name}</td>
-              <td className="c-belt">{s.grade?.replace('-', '')}</td>
+        {rows.map((it) => {
+          if (it.k === 'g') return <tr key={`g-${it.g}`} className="exam-group"><td colSpan={cols}>{it.g}{it.cont && <span className="exam-cont"> (이어서)</span>}</td></tr>
+          if (it.k === 'b') return <tr key={`b${it.i}`} className="exam-blank"><td className="c-no" /><td className="c-name" /><td className="c-belt" /><td className="c-belt" />{scoreCells(`b${it.i}`)}<td className="c-score" /><td className="c-pass">합 · 불</td><td className="c-memo" /></tr>
+          const st = it.s, x = out.has(st.id), b = normBelt(st.belt_rank)
+          return (
+            <tr key={st.id} className={x ? 'out' : ''}>
+              <td className="c-no">{x ? '' : it.no}</td>
+              <td className="c-name">{onToggle ? <button className="linkish" onClick={() => onToggle(st.id)} title={x ? '다시 넣기' : '이번 채점표에서 빼기'}>{st.name}</button> : st.name}</td>
+              <td className="c-belt">{st.grade?.replace('-', '')}</td>
               <td className="c-belt"><i className="exam-dot" style={beltStyle(b)} />{b ?? ''}</td>
-              {scoreCells(s.id)}
+              {scoreCells(st.id)}
               <td className="c-score" /><td className="c-pass">합 · 불</td><td className="c-memo" />
             </tr>
-          ]
+          )
         })}
-        {withBlank && Array.from({ length: blank }, (_, i) => (
-          <tr key={`b${i}`} className="exam-blank"><td className="c-no" /><td className="c-name" /><td className="c-belt" /><td className="c-belt" />{scoreCells(`b${i}`)}<td className="c-score" /><td className="c-pass">합 · 불</td><td className="c-memo" /></tr>
-        ))}
       </tbody>
     </table>
   )
-  const n = (rows: StudentFull[]): number => rows.filter((s) => !out.has(s.id)).length
-  if (breakEach && groups.length > 1) {
-    return <>{groups.map((gr, i) => <section key={gr.g} className="exam-day-sheet">{head(gr.g, n(gr.rows))}{table(gr.rows, i === groups.length - 1)}</section>)}</>
-  }
-  return <section className="exam-day-sheet">{head('', n(list))}{table(list, true)}</section>
+  return <>{pages.map((pg, pi) => <section key={pi} className="exam-day-sheet">{head(pi)}{table(pg)}</section>)}</>
 }
