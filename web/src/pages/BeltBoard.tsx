@@ -7,18 +7,18 @@ import { attendsOn, daySessionSummary, SESSION_TIMES } from '../sessions'
 import { holidaysBetween, loadExtraHolidays } from '../holidays'
 
 /** 우리 도장 심사 규칙: 짝수달에 심사, 그달 결석 5회 이상이면 심사 대상 아님 */
-const EXAM_MAX_ABSENT = 5
+export const EXAM_MAX_ABSENT = 5
 const kstMonth = (): string => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7)
 const shiftM = (m: string, n: number): string => { const d = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1)); return d.toISOString().slice(0, 7) }
 const isEven = (m: string): boolean => Number(m.slice(5, 7)) % 2 === 0
 /** 지금 기준 심사 달: 짝수달이면 이번 달, 홀수달이면 지난달(방금 끝난 심사 정리용) */
-const defaultExamMonth = (): string => (isEven(kstMonth()) ? kstMonth() : shiftM(kstMonth(), -1))
+export const defaultExamMonth = (): string => (isEven(kstMonth()) ? kstMonth() : shiftM(kstMonth(), -1))
 const mLabel = (m: string): string => `${m.slice(2, 4)}년 ${Number(m.slice(5, 7))}월`
 
 type AbsInfo = { n: number; absent: number; sick: number; trip: number; noshow: number }
 
 /** 그 달에 학생별 빠진 날 세기: 출석 요일인데 안 온 날 + 결석·병가·체험학습 기록 (입관일 전·공휴일·아직 안 지난 날 제외) */
-function useMonthAbsences(month: string, students: StudentFull[]): { map: Map<string, AbsInfo> | null; upto: string; err: string | null } {
+export function useMonthAbsences(month: string, students: StudentFull[]): { map: Map<string, AbsInfo> | null; upto: string; err: string | null } {
   const [data, setData] = useState<{ month: string; ins: Set<string>; open: Set<string>; abs: { student_id: string; date: string; kind: string }[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
