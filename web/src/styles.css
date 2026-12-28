@@ -1487,3 +1487,5 @@ html, body { overflow-x: clip; }
 }
 .exam-opts label.inline { display: flex !important; flex-direction: row !important; align-items: center; gap: 6px; font-size: 14px; }
 .exam-opts label.inline input { width: 20px; height: 20px; margin: 0; flex: none; }
+.tabbar em.tl-wide { font-style: normal; }
+@media (max-width: 419px) { .tabbar em.tl-wide { display: none; } }
