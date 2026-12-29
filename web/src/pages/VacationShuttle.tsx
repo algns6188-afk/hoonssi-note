@@ -7,6 +7,7 @@ import { loadShuttle, type ShuttleData } from './Shuttle'
 import { SESSION_TIMES } from '../sessions'
 import VacMap, { type KnownStop } from './VacMap'
 import VacCompare from './VacCompare'
+import VacText from './VacText'
 import { importVacFile } from '../hwpImport'
 import { useWide, placeSearch, type PlaceHit } from './ShuttleLive'
 import { addressQuery, geocode, reverseGeocode, shortAddr, type LL } from '../mapAdapter'
@@ -70,7 +71,9 @@ export default function VacationShuttle({ students, member }: { students: Studen
   const [openId, setOpenId] = useKeep<string | null>('vac-open', null)
   const [pageId, setPageId] = useKeep<string | null>('vac-page', null)
   const [save, setSave] = useState<'' | 'wait' | 'saving' | 'saved' | 'error'>('')
-  const [preview, setPreview] = useState(false)
+  const [preview0, setPreview] = useState(false)
+  const [textView, setTextView] = useState(false)
+  const preview = preview0 || textView
   const timer = useRef<number | null>(null)
   const pending = useRef<Plan | null>(null)
 
@@ -301,7 +304,8 @@ export default function VacationShuttle({ students, member }: { students: Studen
         </div>
         <div className="row" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <button className="primary" onClick={async () => { await flush(); download(plan.title, pages) }} disabled={!pages.length}>📄 한글 파일로 받기</button>
-          <button className="small-btn" onClick={() => setPreview((v) => !v)}>{preview ? '편집으로' : '👀 미리보기'}</button>
+          <button className="small-btn" onClick={() => { setTextView(false); setPreview((v) => !v) }}>{preview0 && !textView ? '편집으로' : '👀 미리보기'}</button>
+          <button className={textView ? 'small-btn on' : 'small-btn'} onClick={() => { setPreview(false); setTextView((v) => !v) }} disabled={!pages.length}>{textView ? '편집으로' : '💬 문자 텍스트'}</button>
           <button className={side === 'map' ? 'small-btn on' : 'small-btn'} onClick={() => setSide((v) => (v === 'map' ? 'none' : 'map'))}>🗺 지도</button>
           <button className={side === 'cmp' ? 'small-btn on' : 'small-btn'} onClick={() => setSide((v) => (v === 'cmp' ? 'none' : 'cmp'))}>📋 기존 차량표와 비교</button>
           <span className="muted tiny grow" style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{{ '': '', wait: '고치는 중…', saving: '저장 중…', saved: '✓ 저장됨', error: '⚠ 저장 실패' }[save]}</span>
@@ -323,7 +327,7 @@ export default function VacationShuttle({ students, member }: { students: Studen
             onImport={() => pickFile((np) => change((p) => ({ ...p, data: { ...p.data, compareId: np.id } })))}
             onTake={(r) => setRows((rs) => { const nr = { ...structuredClone(r), id: rid() }; const at = rs.length && rs[rs.length - 1].kind === 'sep' && nr.kind === 'stop' ? rs.length - 1 : rs.length; return [...rs.slice(0, at), nr, ...rs.slice(at)] })} /></div>}
       {!wide && showMap && !preview && page && <div className="card vac-map-card"><VacMap page={page} stops={stopsList} active={activeRow} onPick={pickRow} pickFor={pickFor} onPlace={placeAt} onCancelPick={() => setPickFor(null)} onStartPick={startPick} /></div>}
-      {preview ? <Preview pages={pages} /> : page && (
+      {textView ? <VacText pages={pages} /> : preview ? <Preview pages={pages} /> : page && (
         <div className="card vac-page">
           <div className="vac-page-head">
             <label>부 <select value={page.no} onChange={(e) => { const no = Number(e.target.value); setPage((pg) => ({ ...pg, no, label: pg.label === sessLabel(pg.no) ? sessLabel(no) : pg.label, next: pg.next === `${pg.no + 1}부 등원` ? `${no + 1}부 등원` : pg.next })) }}>

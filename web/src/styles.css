@@ -1523,3 +1523,10 @@ html, body { overflow-x: clip; }
   .exam-print-root .exam-table .c-name { min-width: 22mm; }
   .exam-print-root .exam-head { margin-bottom: 1mm; }
 }
+.vac-text { display: grid; gap: 10px; }
+.vac-text .inline { display: flex; align-items: center; gap: 6px; }
+.vac-text-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.vac-text-block { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: #fafbfc; min-width: 0; }
+.vac-text-block pre { margin: 6px 0 0; white-space: pre-wrap; word-break: keep-all; font-family: inherit; font-size: 14px; line-height: 1.6; }
+.vac-text label.inline { display: flex !important; flex-direction: row !important; align-items: center; gap: 6px; }
+.vac-text label.inline input { width: 18px; height: 18px; margin: 0; flex: none; }
